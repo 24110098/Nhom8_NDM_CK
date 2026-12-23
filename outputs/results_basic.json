@@ -1,0 +1,44 @@
+{
+  "classification": [
+    {
+      "stream": "PCA(50)",
+      "classifier": "1-NN",
+      "accuracy_mean": 0.9550000000000001,
+      "accuracy_std": 0.014999999999999998,
+      "f1_macro_mean": 0.9514999999999999,
+      "f1_macro_std": 0.013358309939675883,
+      "fold_accuracies": [
+        0.9375,
+        0.9625,
+        0.975,
+        0.9625,
+        0.9375
+      ]
+    },
+    {
+      "stream": "PCA(50)",
+      "classifier": "3-NN",
+      "accuracy_mean": 0.9424999999999999,
+      "accuracy_std": 0.021794494717703353,
+      "f1_macro_mean": 0.9361666666666666,
+      "f1_macro_std": 0.025536466300393027,
+      "fold_accuracies": [
+        0.95,
+        0.95,
+        0.95,
+        0.9625,
+        0.9
+      ]
+    }
+  ],
+  "clustering": {
+    "features": "PCA(50)",
+    "method": "K-Means",
+    "n_clusters": 40,
+    "silhouette": 0.21656248552927693,
+    "rand_index": 0.9754511278195489,
+    "adjusted_rand_index": 0.5208939003602302,
+    "purity": 0.6725,
+    "inertia": 52955.34192589047
+  }
+}

@@ -1,0 +1,12 @@
+numpy
+pillow
+matplotlib
+jupyter
+streamlit>=1.33
+plotly>=5.18
+# Chi dung de doi chieu ket qua:
+scikit-learn
+scikit-image
+opencv-python
+# Tuy chon, chi cho notebook 07 (nang cao 4.2): ve UMAP
+# umap-learn

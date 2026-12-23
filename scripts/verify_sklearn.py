@@ -1,0 +1,266 @@
+"""Đối chiếu mã tự cài với thư viện (scikit-learn, scikit-image, OpenCV).
+
+Chạy từ thư mục gốc dự án:
+    python scripts/verify_sklearn.py
+
+Đây là NƠI DUY NHẤT trong dự án dùng thư viện cho phần tính toán lõi, và chỉ để so sánh.
+Mỗi dòng in ra có dạng [PASS]/[FAIL] kèm con số cụ thể để đưa vào báo cáo.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src import metrics                                      # noqa: E402
+from src.classifiers import KNN, LinearSVM                   # noqa: E402
+from src.clustering import DBSCAN, KMeans, k_distance        # noqa: E402
+from src.data import load_orl                                # noqa: E402
+from src.evaluation import stratified_kfold                  # noqa: E402
+from src.kernel_pca import KernelPCA, median_gamma, rbf_kernel  # noqa: E402
+from src.lbp import NEIGHBOR_OFFSETS, lbp_basic, uniform_table  # noqa: E402
+from src.lda import LDA                                      # noqa: E402
+from src.pca import PCA                                      # noqa: E402
+from src.preprocess import equalize_hist, flatten_images, preprocess_dataset  # noqa: E402
+
+results = []
+
+
+def check(name, ok, detail):
+    results.append(bool(ok))
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
+
+
+def main():
+    images_raw, y, _ = load_orl(ROOT / "data" / "orl")
+    images = preprocess_dataset(images_raw)
+    X = flatten_images(images)
+    folds = stratified_kfold(y, n_splits=5, seed=0)
+    train_idx, test_idx = folds[0]
+
+    # ---------------- 1. Cân bằng histogram vs OpenCV ----------------
+    import cv2
+    max_diff = max(
+        int(np.abs(equalize_hist(im).astype(int) - cv2.equalizeHist(im).astype(int)).max())
+        for im in images_raw[:50]
+    )
+    check("Cân bằng histogram vs cv2.equalizeHist", max_diff <= 1,
+          f"chênh lệch lớn nhất = {max_diff} mức xám (50 ảnh)")
+
+    # ---------------- 2. LBP cơ bản ----------------
+    # 2a. So với bản cài ngây thơ dùng vòng lặp qua từng pixel.
+    img = images[0]
+    H, W = img.shape
+    naive = np.zeros((H - 2, W - 2), dtype=np.uint8)
+    for r in range(1, H - 1):
+        for c in range(1, W - 1):
+            code = 0
+            for p, (dy, dx) in enumerate(NEIGHBOR_OFFSETS):
+                if img[r + dy, c + dx] >= img[r, c]:
+                    code |= 1 << p
+            naive[r - 1, c - 1] = code
+    check("LBP cơ bản (vector hoá) vs vòng lặp từng pixel",
+          np.array_equal(naive, lbp_basic(img)), "trùng khớp từng pixel")
+
+    # 2b. So với scikit-image. skimage lấy 8 điểm trên đường tròn R = 1 và NỘI SUY ở
+    #     4 điểm chéo, nên chỉ 4 láng giềng ngang/dọc là so sánh trực tiếp được.
+    #     Điểm p của skimage nằm ở (dy, dx) = (-sin(2*pi*p/8), cos(2*pi*p/8)):
+    #       p=0 -> phải, p=2 -> trên, p=4 -> trái, p=6 -> dưới.
+    from skimage.feature import local_binary_pattern
+    sk = local_binary_pattern(img, 8, 1, method="default").astype(np.uint8)[1:-1, 1:-1]
+    mine = lbp_basic(img)
+    sk_bit_of = {(0, 1): 0, (-1, 0): 2, (0, -1): 4, (1, 0): 6}
+    agree = []
+    for p, off in enumerate(NEIGHBOR_OFFSETS):
+        if off in sk_bit_of:
+            agree.append(np.mean(((mine >> p) & 1) == ((sk >> sk_bit_of[off]) & 1)))
+    check("LBP cơ bản vs skimage (4 láng giềng ngang/dọc)", min(agree) == 1.0,
+          f"tỉ lệ bit trùng khớp = {min(agree):.4f}")
+
+    # 2c. Bảng uniform: đúng 58 mẫu uniform, 198 mẫu còn lại vào bin 58.
+    table = uniform_table()
+    n_uniform = len(np.unique(table[table < 58]))
+    check("Bảng LBP uniform", n_uniform == 58 and int(np.sum(table == 58)) == 198,
+          f"{n_uniform} mẫu uniform, {int(np.sum(table == 58))} mẫu không uniform")
+
+    # ---------------- 3. PCA vs scikit-learn ----------------
+    from sklearn.decomposition import PCA as SkPCA
+    k = 50
+    mine_pca = PCA(k).fit(X[train_idx])
+    sk_pca = SkPCA(n_components=k, svd_solver="full").fit(X[train_idx])
+    ev_err = np.max(np.abs(mine_pca.explained_variance_ - sk_pca.explained_variance_)
+                    / sk_pca.explained_variance_)
+    check("PCA: explained_variance_", ev_err < 1e-8, f"sai số tương đối lớn nhất = {ev_err:.2e}")
+    # Vector riêng chỉ xác định đến dấu -> so |cos| giữa từng cặp thành phần.
+    cos = np.abs(np.sum(mine_pca.components_ * sk_pca.components_, axis=1))
+    check("PCA: components_ (đến dấu)", cos.min() > 1 - 1e-8, f"|cos| nhỏ nhất = {cos.min():.10f}")
+    Zm, Zs = mine_pca.transform(X[test_idx]), sk_pca.transform(X[test_idx])
+    proj_err = np.max(np.abs(np.abs(Zm) - np.abs(Zs)))
+    check("PCA: transform trên tập test (đến dấu)", proj_err < 1e-8, f"sai số lớn nhất = {proj_err:.2e}")
+    rec_m = np.mean((mine_pca.inverse_transform(Zm) - X[test_idx]) ** 2)
+    rec_s = np.mean((sk_pca.inverse_transform(Zs) - X[test_idx]) ** 2)
+    check("PCA: sai số tái tạo", abs(rec_m - rec_s) < 1e-10, f"nhóm = {rec_m:.6f}, sklearn = {rec_s:.6f}")
+
+    # ---------------- 4. LDA vs scikit-learn ----------------
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis as SkLDA
+    from sklearn.neighbors import KNeighborsClassifier
+    pca100 = PCA(100).fit(X[train_idx])
+    Ztr, Zte = pca100.transform(X[train_idx]), pca100.transform(X[test_idx])
+    mine_lda = LDA(reg=1e-10).fit(Ztr, y[train_idx])
+    sk_lda = SkLDA(solver="eigen").fit(Ztr, y[train_idx])
+    ratio_err = np.max(np.abs(mine_lda.explained_variance_ratio_ - sk_lda.explained_variance_ratio_))
+    check("LDA: tỉ lệ trị riêng (explained_variance_ratio_)", ratio_err < 1e-6,
+          f"sai số lớn nhất = {ratio_err:.2e}")
+    acc_m = metrics.accuracy(y[test_idx], KNN(1).fit(mine_lda.transform(Ztr), y[train_idx])
+                             .predict(mine_lda.transform(Zte)))
+    acc_s = metrics.accuracy(y[test_idx], KNeighborsClassifier(1).fit(sk_lda.transform(Ztr), y[train_idx])
+                             .predict(sk_lda.transform(Zte)))
+    check("LDA: accuracy 1-NN sau khi chiếu", abs(acc_m - acc_s) <= 0.025,
+          f"nhóm = {acc_m:.4f}, sklearn = {acc_s:.4f}")
+
+    # ---------------- 5. k-NN vs scikit-learn ----------------
+    Ptr, Pte = mine_pca.transform(X[train_idx]), mine_pca.transform(X[test_idx])
+    for kk in (1, 3, 5):
+        pm = KNN(kk).fit(Ptr, y[train_idx]).predict(Pte)
+        ps = KNeighborsClassifier(kk).fit(Ptr, y[train_idx]).predict(Pte)
+        same = np.mean(pm == ps)
+        # k > 1 có thể khác nhau ở vài mẫu hoà phiếu (quy tắc phá hoà khác nhau).
+        check(f"k-NN (k={kk}): dự đoán", same == 1.0 if kk == 1 else same >= 0.9,
+              f"trùng {same * 100:.1f}% số mẫu test; acc nhóm = {metrics.accuracy(y[test_idx], pm):.4f}, "
+              f"sklearn = {metrics.accuracy(y[test_idx], ps):.4f}")
+
+    # ---------------- 6. Độ đo phân lớp vs scikit-learn ----------------
+    from sklearn import metrics as skm
+    yp = KNN(3).fit(Ptr, y[train_idx]).predict(Pte)
+    yt = y[test_idx]
+    check("accuracy", np.isclose(metrics.accuracy(yt, yp), skm.accuracy_score(yt, yp)),
+          f"{metrics.accuracy(yt, yp):.6f}")
+    p, r, f = metrics.precision_recall_f1(yt, yp, 40)
+    ok = (np.isclose(p, skm.precision_score(yt, yp, average="macro", zero_division=0))
+          and np.isclose(r, skm.recall_score(yt, yp, average="macro", zero_division=0))
+          and np.isclose(f, skm.f1_score(yt, yp, average="macro", zero_division=0)))
+    check("precision / recall / F1 macro", ok, f"P = {p:.6f}, R = {r:.6f}, F1 = {f:.6f}")
+    check("confusion matrix", np.array_equal(metrics.confusion_matrix(yt, yp, 40),
+                                             skm.confusion_matrix(yt, yp, labels=np.arange(40))),
+          "trùng khớp")
+
+    # ---------------- 7. K-Means và độ đo phân cụm vs scikit-learn ----------------
+    from sklearn.cluster import KMeans as SkKMeans
+    Z = PCA(50).fit_transform(X)
+    km = KMeans(40, n_init=10, seed=0).fit(Z)
+    sk_km = SkKMeans(40, n_init=10, random_state=0).fit(Z)
+    rel = abs(km.inertia_ - sk_km.inertia_) / sk_km.inertia_
+    # Khởi tạo ngẫu nhiên khác nhau nên J không trùng từng số; chỉ cần cùng mức.
+    check("K-Means: inertia (J)", rel < 0.05,
+          f"nhóm = {km.inertia_:.2f}, sklearn = {sk_km.inertia_:.2f}, lệch {rel * 100:.2f}%")
+    lab = km.labels_
+    check("silhouette", np.isclose(metrics.silhouette_score(Z, lab), skm.silhouette_score(Z, lab)),
+          f"{metrics.silhouette_score(Z, lab):.6f}")
+    check("Rand Index", np.isclose(metrics.rand_index(y, lab), skm.rand_score(y, lab)),
+          f"{metrics.rand_index(y, lab):.6f}")
+    check("Adjusted Rand Index", np.isclose(metrics.adjusted_rand_index(y, lab),
+                                            skm.adjusted_rand_score(y, lab)),
+          f"{metrics.adjusted_rand_index(y, lab):.6f}")
+    from sklearn.metrics.cluster import contingency_matrix
+    sk_purity = contingency_matrix(y, lab).max(axis=0).sum() / len(y)
+    check("purity", np.isclose(metrics.purity(y, lab), sk_purity), f"{metrics.purity(y, lab):.6f}")
+
+    # ---------------- 8. DBSCAN vs scikit-learn ----------------
+    from sklearn.cluster import DBSCAN as SkDBSCAN
+    from sklearn.neighbors import NearestNeighbors
+    sk_kd = np.sort(NearestNeighbors(n_neighbors=4).fit(Z).kneighbors(Z)[0][:, -1])
+    check("k-distance (k = 4)", np.allclose(k_distance(Z, 4), sk_kd), "trùng khớp")
+    try:
+        for metric, eps in (("euclidean", 13.0), ("cosine", 0.24)):
+            db = DBSCAN(eps=eps, min_samples=4, metric=metric).fit(Z)
+            sk_db = SkDBSCAN(eps=eps, min_samples=4, metric=metric).fit(Z)
+            sk_core = np.zeros(len(Z), dtype=bool)
+            sk_core[sk_db.core_sample_indices_] = True
+            ari = skm.adjusted_rand_score(db.labels_, sk_db.labels_)
+            check(f"DBSCAN ({metric}, eps = {eps})",
+                  np.array_equal(db.core_sample_mask_, sk_core) and ari > 0.99,
+                  f"điểm lõi trùng khớp, ARI với sklearn = {ari:.4f}, "
+                  f"{db.labels_.max() + 1} cụm, nhiễu {np.mean(db.labels_ == -1) * 100:.1f}%")
+    except NotImplementedError:
+        print("[BỎ QUA] DBSCAN: chưa cài (src/clustering.py)")
+
+    # ---------------- 8a. SVM tuyến tính vs sklearn LinearSVC (cùng fold, cùng hàm mục tiêu) ----------------
+    import warnings
+    from sklearn.svm import LinearSVC
+    try:
+        pca_f = PCA(50).fit(X[train_idx])
+        A, B = pca_f.transform(X[train_idx]), pca_f.transform(X[test_idx])
+        svm = LinearSVM(lam=1e-3, lr=0.1, n_iters=500).fit(A, y[train_idx])
+        p_me = svm.predict(B)
+        mu, sd = A.mean(axis=0), A.std(axis=0) + 1e-8
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # ½||w||² + C·Σhinge  tương đương  λ/2·||w||² + (1/N)·Σhinge  khi C = 1 / (λ·N)
+            sk = LinearSVC(loss="hinge", C=1.0 / (1e-3 * len(A)), max_iter=200000).fit((A - mu) / sd, y[train_idx])
+        p_sk = sk.predict((B - mu) / sd)
+        a_me, a_sk = metrics.accuracy(y[test_idx], p_me), metrics.accuracy(y[test_idx], p_sk)
+        f_me, f_sk = metrics.f1_macro(y[test_idx], p_me, 40), metrics.f1_macro(y[test_idx], p_sk, 40)
+        agree = float(np.mean(p_me == p_sk))
+        check("LinearSVM vs sklearn LinearSVC (PCA 50, fold 0)", abs(a_me - a_sk) <= 0.03 and agree >= 0.9,
+              f"accuracy {a_me:.3f} vs {a_sk:.3f}, F1 {f_me:.3f} vs {f_sk:.3f}, dự đoán trùng {agree * 100:.0f}%")
+        L = svm.loss_history_
+        check("LinearSVM: hàm mất mát giảm", L[-1] < 0.05 * L[0] and len(L) == 500,
+              f"{L[0]:.2f} -> {L[-1]:.4f} sau {len(L)} vòng (gradient con nên có thể dao động nhẹ)")
+    except NotImplementedError:
+        print("[BỎ QUA] LinearSVM: chưa cài (src/classifiers.py)")
+
+    # ---------------- 8b. LBP riu2 (bất biến xoay, 10 bin) ----------------
+    from collections import Counter
+    from src.lbp import count_transitions, lbp_riu2, riu2_table
+    from skimage.feature import local_binary_pattern
+    T = riu2_table()
+    cnt = Counter(T.tolist())
+    check("bảng tra riu2", cnt == Counter({0: 1, 8: 1, **{k: 8 for k in range(1, 8)}, 9: 198}),
+          "58 mẫu uniform -> nhãn 0..8 (số bit 1), 198 mẫu còn lại -> nhãn 9")
+    sample = images[:6]
+
+    def riu2_loop(img):                      # tính tay từng pixel, độc lập với bảng tra
+        img = np.asarray(img, int)
+        out = np.zeros((img.shape[0] - 2, img.shape[1] - 2), int)
+        offs = [(-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1)]
+        for r in range(1, img.shape[0] - 1):
+            for c in range(1, img.shape[1] - 1):
+                bits = [int(img[r + dy, c + dx] >= img[r, c]) for dy, dx in offs]
+                trans = sum(bits[i] != bits[(i + 1) % 8] for i in range(8))
+                out[r - 1, c - 1] = sum(bits) if trans <= 2 else 9
+        return out
+    check("lbp_riu2 khớp tính tay từng pixel", all(np.array_equal(lbp_riu2(x), riu2_loop(x)) for x in sample[:2]),
+          "2 ảnh, mọi pixel")
+    check("lbp_riu2 bất biến khi xoay 90/180/270°",
+          all(np.array_equal(lbp_riu2(np.rot90(x, k)), np.rot90(lbp_riu2(x), k)) for x in sample for k in (1, 2, 3)),
+          "ảnh nhãn xoay theo đúng ảnh gốc")
+    agree = np.mean([np.mean(local_binary_pattern(x, 8, 1, method="uniform")[1:-1, 1:-1] == lbp_riu2(x)) for x in sample])
+    print(f"[THAM KHẢO] trùng nhãn với skimage method='uniform': {agree * 100:.1f}% "
+          "(skimage nội suy 4 láng giềng chéo trên vòng tròn bán kính 1; đồ án dùng đúng ô 3x3 nên không khớp 100%)")
+
+    # ---------------- 9. Kernel PCA vs scikit-learn (mục 4.2, nâng cao) ----------------
+    from sklearn.decomposition import KernelPCA as SkKPCA
+    from sklearn.metrics.pairwise import rbf_kernel as sk_rbf
+    g = median_gamma(Z)
+    check("kernel RBF", np.allclose(rbf_kernel(Z[:50], Z[50:90], g), sk_rbf(Z[:50], Z[50:90], gamma=g)),
+          f"gamma theo trung vị = {g:.3g}")
+    try:
+        A = KernelPCA(n_components=5, gamma=g).fit_transform(Z)
+        B = SkKPCA(n_components=5, kernel="rbf", gamma=g).fit_transform(Z)
+        err = float(np.abs(np.abs(A) - np.abs(B)).max())
+        check("Kernel PCA fit_transform (so đến dấu)", err < 1e-6, f"sai lệch lớn nhất {err:.2e}")
+        m = KernelPCA(n_components=5, gamma=g).fit(Z[:300])
+        sk_m = SkKPCA(n_components=5, kernel="rbf", gamma=g).fit(Z[:300])
+        err = float(np.abs(np.abs(m.transform(Z[300:])) - np.abs(sk_m.transform(Z[300:]))).max())
+        check("Kernel PCA transform điểm mới", err < 1e-6, f"sai lệch lớn nhất {err:.2e}")
+    except NotImplementedError:
+        print("[BỎ QUA] Kernel PCA: chưa cài (src/kernel_pca.py)")
+
+    print(f"\nTổng kết: {sum(results)}/{len(results)} phép đối chiếu đạt.")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

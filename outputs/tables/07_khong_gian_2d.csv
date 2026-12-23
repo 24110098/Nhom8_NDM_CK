@@ -1,0 +1,13 @@
+dac_trung,phuong_phap,nn1_2d,trustworthiness
+Pixel → PCA 50,PCA 2D,0.475,0.852
+LBP → PCA 50,PCA 2D,0.533,0.832
+"LDA (Fisherfaces, 27)",PCA 2D,0.442,0.858
+Pixel → PCA 50,Kernel PCA,0.475,0.8
+LBP → PCA 50,Kernel PCA,0.592,0.847
+"LDA (Fisherfaces, 27)",Kernel PCA,0.65,0.899
+Pixel → PCA 50,t-SNE,0.975,0.988
+LBP → PCA 50,t-SNE,0.975,0.973
+"LDA (Fisherfaces, 27)",t-SNE,0.992,0.995
+Pixel → PCA 50,UMAP,0.95,0.985
+LBP → PCA 50,UMAP,0.875,0.978
+"LDA (Fisherfaces, 27)",UMAP,0.983,0.99
