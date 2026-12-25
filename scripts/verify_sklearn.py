@@ -1,4 +1,4 @@
-"""Đối chiếu mã tự cài với thư viện (scikit-learn, scikit-image, OpenCV).
+"""Đối chiếu mã tự cài với thư viện (scikit-learn, scikit-image, OpenCV, facenet-pytorch).
 
 Chạy từ thư mục gốc dự án:
     python scripts/verify_sklearn.py
@@ -31,6 +31,129 @@ results = []
 def check(name, ok, detail):
     results.append(bool(ok))
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
+
+# ---------------------------------------------------------------------------
+# Đối chiếu luồng (i) LBP theo lưới và luồng (v) FaceNet (nâng cao 4.1)
+# ---------------------------------------------------------------------------
+def verify_lbp_features(images, y, folds):
+    """Luồng (i): histogram LBP theo lưới ô, LBPStream, khoảng cách chi² và 1-NN chi²."""
+    from sklearn.metrics.pairwise import additive_chi2_kernel
+    from sklearn.neighbors import KNeighborsClassifier
+
+    from src.classifiers import chi2_distances
+    from src.evaluation import LBPStream
+    from src.lbp import lbp_features, lbp_uniform
+
+    # Tính lại bằng np.histogram, biên ô lấy theo đúng quy tắc trong docstring
+    # (chia đều, ô cuối nhận phần dư), rồi so với lbp_features.
+    def tham_chieu(img, grid=(7, 7), n_bins=59):
+        codes = lbp_uniform(img)
+        h, w = codes.shape
+        out = []
+        for i in range(grid[0]):
+            for j in range(grid[1]):
+                cell = codes[i * h // grid[0]:(i + 1) * h // grid[0], j * w // grid[1]:(j + 1) * w // grid[1]]
+                hist, _ = np.histogram(cell, bins=np.arange(n_bins + 1))
+                out.append(hist / hist.sum())
+        return np.concatenate(out)
+
+    F = lbp_features(images)
+    F_ref = np.stack([tham_chieu(im) for im in images[:50]])
+    err = float(np.abs(F[:50] - F_ref).max())
+    tong_o = F.reshape(len(F), 49, 59).sum(axis=2)
+    check("LBP theo lưới 7x7: histogram từng ô vs np.histogram", err < 1e-12 and F.shape[1] == 2891
+          and np.allclose(tong_o, 1.0),
+          f"{F.shape[1]} chiều, sai lệch lớn nhất {err:.1e} (50 ảnh), tổng mỗi ô = 1")
+
+    tr0 = folds[0][0]
+    a = LBPStream().fit(images[tr0], y[tr0]).transform(images)
+    b = LBPStream().fit(images, y).transform(images)
+    check("LBPStream: không học gì từ dữ liệu (TH1 = TH2)", np.array_equal(a, b) and np.array_equal(a, F),
+          "fit trên train của fold 0 hay trên cả tập cho cùng đặc trưng, trùng lbp_features")
+
+    D = chi2_distances(F[:100], F[100:300])
+    D_sk = -additive_chi2_kernel(F[:100], F[100:300])
+    err = float(np.abs(D - D_sk).max())
+    check("Khoảng cách chi² vs sklearn additive_chi2_kernel", err < 1e-6, f"sai lệch lớn nhất {err:.1e}")
+
+    same, accs_m, accs_s = [], [], []
+    for tr, te in folds:
+        pm = KNN(k=1, metric="chi2").fit(F[tr], y[tr]).predict(F[te])
+        ps = KNeighborsClassifier(1, metric="precomputed").fit(
+            -additive_chi2_kernel(F[tr], F[tr]), y[tr]).predict(-additive_chi2_kernel(F[te], F[tr]))
+        same.append(np.mean(pm == ps))
+        accs_m.append(metrics.accuracy(y[te], pm))
+        accs_s.append(metrics.accuracy(y[te], ps))
+    check("LBP + 1-NN chi² (5 fold) vs sklearn", min(same) == 1.0,
+          f"dự đoán trùng {np.mean(same) * 100:.1f}%; acc nhóm = {np.mean(accs_m):.4f}, sklearn = {np.mean(accs_s):.4f}")
+
+
+def verify_facenet(images_raw, y, folds):
+    """Luồng (v): FaceNet pretrained. Kiểm tra phần nhóm tự viết quanh mạng (chuẩn bị ảnh, chuẩn hoá,
+    chạy theo lô, bộ đệm, khoảng cách cosine), không kiểm tra bản thân mạng đã huấn luyện sẵn."""
+    try:
+        import torch
+        import facenet_pytorch  # noqa: F401
+        from facenet_pytorch.models.mtcnn import fixed_image_standardization
+    except ImportError:
+        print("[BỎ QUA] FaceNet: chưa cài torch / facenet-pytorch (xem README, mục Cách chạy)")
+        return
+    import cv2
+    from sklearn.metrics.pairwise import cosine_distances as sk_cosine
+    from sklearn.neighbors import KNeighborsClassifier
+
+    from src.classifiers import cosine_distances
+    from src.evaluation import EmbeddingStream
+    from src.facenet import FaceNet
+
+    fn = FaceNet().fit()
+
+    # 1. Đệm vuông + resize 160x160 vs OpenCV.
+    mine = fn.prepare(images_raw[:50]).astype(int)
+    ref = np.stack([cv2.resize(cv2.copyMakeBorder(im, 0, 0, 10, 10, cv2.BORDER_REPLICATE), (160, 160),
+                               interpolation=cv2.INTER_LINEAR) for im in images_raw[:50]]).astype(int)
+    diff = np.abs(mine - ref)
+    check("FaceNet: đệm vuông + resize 160x160 vs OpenCV", mine.shape == (50, 160, 160) and diff.max() <= 2,
+          f"chênh lệch lớn nhất {diff.max()} mức xám, trung bình {diff.mean():.3f} (Pillow và OpenCV làm tròn khác nhau)")
+
+    # 2. Chuẩn hoá đầu vào đúng hàm của thư viện.
+    x = torch.from_numpy(fn.prepare(images_raw[:4])).float()[:, None].repeat(1, 3, 1, 1)
+    check("FaceNet: chuẩn hoá (x - 127.5) / 128 vs fixed_image_standardization",
+          torch.equal((x - 127.5) / 128.0, fixed_image_standardization(x)), "trùng khớp")
+
+    # 3. Embedding theo lô của FaceNet.transform vs gọi thẳng mạng từng ảnh một.
+    E = FaceNet(use_cache=False).fit().transform(images_raw)
+    from src.facenet import _load_net               # cùng cách nạp trọng số (có kiểm SHA-256 khi torch mới)
+    net = _load_net()
+    with torch.no_grad():
+        E_ref = np.concatenate([net(fixed_image_standardization(
+            torch.from_numpy(fn.prepare(im[None])).float()[:, None].repeat(1, 3, 1, 1))).numpy()
+            for im in images_raw[:20]])
+    err = float(np.abs(E[:20] - E_ref).max())
+    check("FaceNet: embedding theo lô vs gọi thẳng InceptionResnetV1", err < 1e-4,
+          f"sai lệch lớn nhất {err:.1e} (20 ảnh)")
+    norms = np.linalg.norm(E, axis=1)
+    check("FaceNet: embedding 512 chiều, chuẩn L2 = 1", E.shape == (400, 512) and np.allclose(norms, 1, atol=1e-5),
+          f"chuẩn nằm trong [{norms.min():.6f}, {norms.max():.6f}]")
+
+    # 4. Không học gì từ ORL; bộ đệm không làm đổi kết quả.
+    tr0 = folds[0][0]
+    a = EmbeddingStream().fit(images_raw[tr0], y[tr0]).transform(images_raw)
+    b = EmbeddingStream().fit(images_raw, y).transform(images_raw)
+    check("EmbeddingStream: không học gì từ ORL (TH1 = TH2), bộ đệm đúng", np.array_equal(a, b) and np.allclose(a, E, atol=1e-6),
+          "fit trên train của fold 0 hay trên cả tập cho cùng embedding, trùng bản không dùng bộ đệm")
+
+    # 5. Khoảng cách cosine và 1-NN cosine vs sklearn.
+    err = float(np.abs(cosine_distances(E[:100], E[100:]) - sk_cosine(E[:100], E[100:])).max())
+    check("Khoảng cách cosine vs sklearn cosine_distances", err < 1e-6, f"sai lệch lớn nhất {err:.1e}")
+    same, accs = [], []
+    for tr, te in folds:
+        pm = KNN(k=1, metric="cosine").fit(E[tr], y[tr]).predict(E[te])
+        ps = KNeighborsClassifier(1, metric="cosine", algorithm="brute").fit(E[tr], y[tr]).predict(E[te])
+        same.append(np.mean(pm == ps))
+        accs.append(metrics.accuracy(y[te], pm))
+    check("FaceNet + 1-NN cosine (5 fold) vs sklearn", min(same) == 1.0,
+          f"dự đoán trùng {np.mean(same) * 100:.1f}%; acc = {np.mean(accs):.4f}")
 
 
 def main():
@@ -257,6 +380,10 @@ def main():
         check("Kernel PCA transform điểm mới", err < 1e-6, f"sai lệch lớn nhất {err:.2e}")
     except NotImplementedError:
         print("[BỎ QUA] Kernel PCA: chưa cài (src/kernel_pca.py)")
+
+    # ---------------- 10. Luồng (i) LBP theo lưới và luồng (v) FaceNet (nâng cao 4.1) ----------------
+    verify_lbp_features(images, y, folds)
+    verify_facenet(images_raw, y, folds)
 
     print(f"\nTổng kết: {sum(results)}/{len(results)} phép đối chiếu đạt.")
     return 0 if all(results) else 1

@@ -12,6 +12,7 @@ from . import metrics
 from .lbp import lbp_features
 from .lda import Fisherfaces
 from .pca import PCA
+from .facenet import FaceNet
 from .preprocess import flatten_images
 
 
@@ -117,6 +118,23 @@ class LBPPCAStream:
 
     def transform(self, images):
         return self.pca_.transform(lbp_features(images, self.grid, self.variant))
+
+
+class EmbeddingStream:
+    """Luồng (v), nâng cao 4.1: FaceNet pretrained -> embedding 512 chiều.
+
+    Mạng đã học từ VGGFace2, không học gì từ ORL nên fit chỉ nạp mạng.
+    Dùng với KNN(metric="cosine").
+    QUAN TRỌNG: truyền ẢNH GỐC từ load_orl (uint8, chưa cân bằng histogram), không phải
+    ảnh đã qua preprocess_dataset, nhưng dùng cùng folds với các luồng khác.
+    """
+
+    def fit(self, images, y=None):
+        self.model_ = FaceNet().fit(images, y)
+        return self
+
+    def transform(self, images):
+        return self.model_.transform(images)
 
 
 # ------------------------------ Cross-validation --------------------------
