@@ -39,7 +39,7 @@ app.py (Streamlit)
 
 | File | Vai trò |
 |---|---|
-| `services.py` | "Bank": huấn luyện, lưu, nạp mô hình; trích đặc trưng 4 luồng; nhận dạng; phân cụm |
+| `services.py` | "Bank": huấn luyện, lưu, nạp mô hình; trích đặc trưng 4 luồng (+ FaceNet nếu đã cài torch); nhận dạng; phân cụm |
 | `pipeline.py` | Ghi vết từng bước (tiền xử lý, LBP, PCA, phân lớp, phân cụm); dữ liệu cho các hình 3D |
 | `facefind.py` | Tìm và căn chỉnh khuôn mặt trên ảnh bất kỳ (webcam, ảnh tải lên) |
 | `parts.py` | Dò mắt, mũi, miệng bằng eigenfeatures (PCA từng bộ phận) và mô hình hình học |
@@ -86,13 +86,24 @@ Gói mọi thứ app cần sau khi huấn luyện:
 ### `save_bank` / `load_bank`
 Lưu và nạp bằng pickle. Chỉ nạp file do chính nhóm tạo ra, vì pickle có thể chạy mã tuỳ ý khi nạp.
 
-### `extract(bank, stream, images, k)`: trích đặc trưng 4 luồng
+### `extract(bank, stream, images, k)`: trích đặc trưng các luồng
 | Luồng | Công thức | Số chiều |
 |---|---|---|
 | LBP | h = nối các histogram uniform 59 bin của lưới 7×7 ô | 2891 (không giảm chiều, bỏ qua k) |
 | PCA | z = W_kᵀ(x − μ) | k ≤ 200 |
 | LDA | z = W_LDA,kᵀ W_PCAᵀ(x − μ) | k ≤ 39 = C − 1 |
 | LBP + PCA | z = W_kᵀ(h − μ_h) | k ≤ 200 |
+| FaceNet (tuỳ chọn) | e = f(x̃) / ‖f(x̃)‖, f = InceptionResnetV1 (VGGFace2), x̃ = (đệm vuông + resize 160×160 − 127.5)/128 | 512 (bỏ qua k) |
+
+### Luồng FaceNet (nâng cao 4.1)
+- `facenet_available()`: kiểm tra đã cài `torch` và `facenet_pytorch` bằng `importlib.util.find_spec`, không import torch. `STREAMS` chỉ có `"FaceNet"` khi đã cài, nên máy chưa cài vẫn chạy app với 4 luồng.
+- `stream_images(bank, stream, split)`:
+  - FaceNet trả ảnh gốc `images_raw_train` / `images_raw_test`, vì mạng học trên ảnh tự nhiên nên không cân bằng histogram;
+  - các luồng khác trả `images_train` / `images_test`.
+  - `holdout_scores`, `analysis.holdout_report`, `analysis.genuine_impostor` và `pipeline.calibrate_threshold` đều lấy ảnh qua hàm này.
+- `_facenet_precompute`: tính embedding của 400 ảnh theo đúng thứ tự `load_orl` và lưu `models/facenet_orl_pad.npz`. Notebook 08 dùng chung file này.
+- `gallery_features(bank, "FaceNet")`: nếu `bank.pkl` cũ chưa có FaceNet thì tính bổ sung một lần.
+- `default_metric("FaceNet")` = cosine. FaceNet không học gì từ ORL (TH1 = TH2), nên không có rò rỉ khi dùng chung gallery.
 
 ### Các hàm nhỏ
 - `max_dim`: số chiều lớn nhất chọn được (None với LBP).
@@ -168,6 +179,9 @@ Hàm trả thêm histogram và CDF trước và sau cân bằng để vẽ.
 
 ### B6. Phân lớp
 - `gallery_with_enrolled`: gallery ORL cộng các mặt người dùng "đăng ký". Mô hình **không học lại**; ảnh mới chỉ được chiếu vào không gian sẵn có, giống thêm người vào cơ sở dữ liệu.
+- `stream_input(pre, stream)`: FaceNet nhận `pre["resized"]` (đã resize, chưa cân bằng); các luồng khác nhận `pre["equalized"]`.
+- `enrolled_names`, `enrolled_images(enrolled, stream)`: app lưu mỗi khuôn mặt đăng ký là (tên, ảnh đã cân bằng, ảnh chưa cân bằng). FaceNet dùng ảnh thứ ba, các luồng khác dùng ảnh thứ hai.
+- `embed3d(bank, "FaceNet", img)`: PCA 3 chiều (`src.pca`) của 320 embedding gallery, chỉ để vẽ. Phân lớp vẫn dùng đủ 512 chiều.
 - `classify(...)`:
   - k-NN: dự đoán và "phiếu bầu" của k láng giềng.
   - SVM: dự đoán và 5 điểm w·x + b cao nhất.
@@ -338,11 +352,11 @@ Dùng hàm `align_face` của nhóm (`src/preprocess.py`):
 | `lbp_stats` | tỉ lệ mẫu uniform = 1 − p₅₈; entropy histogram; tỉ lệ chiều khác 0; 5 mẫu phổ biến nhất |
 | `pca_stats` | phương sai giữ lại Σᵢ₌₁ᵏ λᵢ / Σλ; MSE; PSNR = 10 log₁₀(1/MSE); DFFS = ‖x − x̂_k‖; năng lượng 3 trục đầu Σᵢ₌₁³ zᵢ² / Σ zᵢ² |
 | `gallery_dffs` | DFFS của 80 ảnh ORL thật, để so với khuôn mặt đang xét |
-| `timed_steps` | thời gian (ms) từng bước, trung vị của 3 lần đo |
+| `timed_steps` | thời gian (ms) từng bước, trung vị của 3 lần đo; luồng FaceNet có thêm "FaceNet (mạng)", đo khi không dùng bộ đệm |
 | `confidence` | d₁ = khoảng cách tới ảnh gần nhất; d₂ = tới ảnh gần nhất của **người khác**; độ tin cậy = 1 − d₁/d₂ |
 | `holdout_report` | accuracy, P/R/F1 macro, ma trận nhầm lẫn, P/R/F1 từng người (Pᵢ = TPᵢ/cột i, Rᵢ = TPᵢ/hàng i, F1 = 2PR/(P+R)), các cặp hay nhầm, ms/ảnh |
 | `genuine_impostor` | xem bên dưới |
-| `compare_streams` | bảng 4 luồng: số chiều, accuracy, P/R/F1, ms/ảnh, d′, EER, khả năng phát hiện người lạ |
+| `compare_streams` | bảng các luồng (4 luồng, + FaceNet): số chiều, accuracy, P/R/F1, ms/ảnh, d′, EER, khả năng phát hiện người lạ |
 | `accuracy_surface` | accuracy theo (số chiều, k của k-NN), để vẽ bề mặt 3D |
 | `kmeans_vs_k` | silhouette, RI, ARI, purity của K-Means theo số cụm K |
 
@@ -405,6 +419,7 @@ Chi tiết công thức Kernel PCA, t-SNE, UMAP và các chỉ số: xem phần 
   - PCA: x → x − μ → eigenface → z → x̂ kèm MSE.
   - LDA: x → PCA 150 → fisherface → z.
   - LBP + PCA: histogram → h − μ → z.
+  - FaceNet (`_facenet_stages`): ảnh chưa cân bằng → đệm vuông 160×160 → (x − 127.5)/128 → InceptionResnetV1 → embedding 512 chiều L2.
   - Vector trả về trùng với `services.extract` (có test kiểm tra).
 - `classify_stages`: 5 ảnh gần nhất cộng kết quả (đúng / sai / người lạ).
 - `mosaic`, `strip`: ghép eigenface hoặc ảnh láng giềng thành một ảnh.
@@ -535,13 +550,14 @@ Năm tab, đều tính trên 80 ảnh giữ lại:
 
 ## 11. Kiểm thử
 
-- `test_services.py`: build bank, extract, identify, cluster, báo đúng các phần chưa cài.
+- `test_services.py`: build bank, extract, identify, cluster, báo đúng các phần chưa cài; FaceNet (512 chiều, chuẩn L2, cosine, accuracy) nếu đã cài torch.
 - `test_pipeline.py`: khoảng 73 phép kiểm, gồm:
   - Các bước ghi vết, hình 3D, hoạt ảnh, phân tích.
   - Dò mắt·mũi·miệng.
   - Tìm mặt trên ảnh tổng hợp (mặt ORL dán lên nền, cao 50–260 px, nghiêng ±10°).
   - `eye_affine` khớp ảnh ra của `align_face`.
   - Sơ đồ pipeline theo nguồn và theo luồng.
+  - `check_facenet`: đầu vào chưa cân bằng, đăng ký, ngưỡng người lạ, hình 3D, thời gian, báo cáo, phân cụm, tab 4.2 (chỉ khi đã cài torch).
 
 ```bash
 python app/test_services.py

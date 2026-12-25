@@ -25,13 +25,25 @@ def main():
         assert np.allclose(again.gallery[s], bank.gallery[s])
     print("[PASS] lưu / nạp Bank")
 
-    # Nhận dạng một ảnh giữ lại theo cả 4 luồng.
+    # Nhận dạng một ảnh giữ lại theo mọi luồng (4 luồng, thêm FaceNet nếu đã cài).
     for s in sv.STREAMS:
-        r = sv.identify(bank, bank.images_test[0], s, "k-NN", k_dim=30, k_nn=1)
+        r = sv.identify(bank, sv.stream_images(bank, s)[0], s, "k-NN", k_dim=30, k_nn=1)
         acc, f1 = sv.holdout_scores(bank, s, k_dim=30)
         assert len(r["neighbors"]) == 5 and 0 <= r["pred"] < 40
         print(f"[PASS] nhận dạng, luồng {s:<10} dự đoán người {r['pred'] + 1} "
               f"(thật: {bank.y_test[0] + 1}); accuracy ảnh giữ lại (30 chiều) = {acc:.3f}")
+
+    # FaceNet (luồng v): ảnh gốc chưa cân bằng, embedding 512 chiều chuẩn L2, khoảng cách cosine.
+    if sv.FACENET in sv.STREAMS:
+        assert sv.stream_images(bank, sv.FACENET) is bank.images_raw_test
+        G = sv.gallery_features(bank, sv.FACENET, k=30)
+        assert G.shape == (320, 512) and np.allclose(np.linalg.norm(G, axis=1), 1, atol=1e-4)
+        assert sv.max_dim(bank, sv.FACENET) is None and sv.default_metric(sv.FACENET) == "cosine"
+        acc, _ = sv.holdout_scores(bank, sv.FACENET)
+        assert acc >= 0.95, acc
+        print(f"[PASS] FaceNet: gallery 320 x 512, chuẩn L2 = 1, accuracy ảnh giữ lại = {acc:.3f}")
+    else:
+        print("[BỎ QUA] FaceNet: chưa cài torch / facenet-pytorch, app chạy với 4 luồng")
 
     # Ảnh tải lên có kích thước và số kênh bất kỳ vẫn phải xử lý được.
     fake_upload = np.random.default_rng(0).integers(0, 255, size=(300, 240, 3), dtype=np.uint8)

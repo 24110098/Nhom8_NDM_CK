@@ -30,13 +30,25 @@ from src.lda import Fisherfaces                                # noqa: E402
 from src.pca import PCA                                        # noqa: E402
 from src.preprocess import flatten_images, preprocess_dataset, preprocess_image  # noqa: E402
 
-STREAMS = ["LBP", "PCA", "LDA", "LBP + PCA"]
+FACENET = "FaceNet"
+
+
+def facenet_available():
+    """True nếu máy đã cài torch và facenet-pytorch (luồng v, nâng cao 4.1). Không import torch ở đây."""
+    import importlib.util
+    return all(importlib.util.find_spec(m) is not None for m in ("torch", "facenet_pytorch"))
+
+
+# Luồng FaceNet chỉ hiện khi đã cài torch + facenet-pytorch; máy chưa cài vẫn chạy app với 4 luồng.
+STREAMS = ["LBP", "PCA", "LDA", "LBP + PCA"] + ([FACENET] if facenet_available() else [])
 STREAM_NAMES = {
     "LBP": "(i) LBP: histogram lưới ô",
     "PCA": "(ii) PCA: Eigenfaces",
     "LDA": "(iii) LDA: Fisherfaces",
     "LBP + PCA": "(iv) LBP + PCA",
+    FACENET: "(v) FaceNet: học sâu pretrained",
 }
+FACENET_CACHE = ROOT / "models" / "facenet_orl_pad.npz"     # cùng file bộ đệm với notebook 08
 CLASSIFIERS = ["k-NN", "SVM tuyến tính"]
 WARD = "Phân cấp (Ward)"
 CLUSTERERS = ["K-Means", "DBSCAN", WARD]
@@ -86,8 +98,30 @@ def build_bank(data_dir=ROOT / "data" / "orl", n_pca=200, n_pca_fisher=150, grid
     )
     # Tính sẵn đặc trưng gallery với số chiều lớn nhất. Khi người dùng chọn số chiều k
     # nhỏ hơn, chỉ cần lấy k cột đầu (hợp lệ vì PCA và LDA xếp hướng theo trị riêng giảm dần).
-    bank.gallery = {s: extract(bank, s, bank.images_train) for s in STREAMS}
+    # FaceNet nhận ẢNH GỐC (không cân bằng histogram) nên dùng stream_images thay cho images_train.
+    if FACENET in STREAMS:
+        _facenet_precompute(images_raw)
+    bank.gallery = {s: extract(bank, s, stream_images(bank, s, "train")) for s in STREAMS}
     return bank
+
+
+def _facenet_precompute(images_raw=None):
+    """Tính embedding FaceNet của cả 400 ảnh ORL một lần và lưu models/facenet_orl_pad.npz.
+
+    Ảnh theo đúng thứ tự load_orl như notebook 08, nên app và notebook dùng chung một file bộ đệm
+    (ai chạy trước thì người sau chỉ nạp lại, không chạy mạng)."""
+    from src.facenet import FaceNet
+    if images_raw is None:
+        images_raw = load_orl(ROOT / "data" / "orl")[0]
+    FaceNet().fit().precompute(images_raw, FACENET_CACHE)
+
+
+def stream_images(bank, stream, split="test"):
+    """Ảnh đầu vào của một luồng: FaceNet dùng ảnh gốc (images_raw_*), các luồng khác dùng ảnh
+    đã tiền xử lý (images_*). split: "train" (gallery) hoặc "test" (ảnh giữ lại)."""
+    if stream == FACENET:
+        return bank.images_raw_train if split == "train" else bank.images_raw_test
+    return bank.images_train if split == "train" else bank.images_test
 
 
 def save_bank(bank, path=DEFAULT_BANK_PATH):
@@ -108,11 +142,15 @@ def load_bank(path=DEFAULT_BANK_PATH):
 def extract(bank, stream, images, k=None):
     """Trích đặc trưng theo một luồng cho các ảnh ĐÃ tiền xử lý (N, H, W).
 
-    k: số chiều giữ lại (None = tối đa). Luồng LBP không giảm chiều nên bỏ qua k.
+    k: số chiều giữ lại (None = tối đa). Luồng LBP và FaceNet không giảm chiều nên bỏ qua k.
+    Riêng FaceNet: images là ảnh xám 112x92 uint8 CHƯA cân bằng histogram (xem stream_images).
     """
     images = np.asarray(images)
     if stream == "LBP":
         return lbp_features(images, grid=bank.grid, variant="uniform")
+    if stream == FACENET:
+        from src.facenet import FaceNet          # import muộn: máy chưa cài torch vẫn nạp được file này
+        return FaceNet().fit().transform(images.astype(np.uint8))
     if stream == "PCA":
         F = bank.pca.transform(flatten_images(images))
     elif stream == "LDA":
@@ -126,17 +164,21 @@ def extract(bank, stream, images, k=None):
 
 def max_dim(bank, stream):
     """Số chiều lớn nhất chọn được cho một luồng (None nếu luồng không giảm chiều)."""
-    return None if stream == "LBP" else bank.gallery[stream].shape[1]
+    return None if stream in ("LBP", FACENET) else bank.gallery[stream].shape[1]
 
 
 def gallery_features(bank, stream, k=None):
+    if stream == FACENET and FACENET not in bank.gallery:
+        # bank.pkl cũ (tạo trước khi thêm FaceNet): tính bổ sung một lần, không phải huấn luyện lại.
+        _facenet_precompute()
+        bank.gallery[FACENET] = extract(bank, FACENET, bank.images_raw_train)
     F = bank.gallery[stream]
-    return F if (k is None or stream == "LBP") else F[:, :k]
+    return F if (k is None or stream in ("LBP", FACENET)) else F[:, :k]
 
 
 def default_metric(stream):
-    """Chi-square cho histogram LBP, Euclid cho các luồng còn lại."""
-    return "chi2" if stream == "LBP" else "euclidean"
+    """Chi-square cho histogram LBP, cosine cho embedding FaceNet, Euclid cho các luồng còn lại."""
+    return {"LBP": "chi2", FACENET: "cosine"}.get(stream, "euclidean")
 
 
 # ------------------------------ Nhận dạng ----------------------------------
@@ -146,7 +188,7 @@ def prepare_query(img):
 
 
 def identify(bank, image_pre, stream, classifier="k-NN", k_dim=None, k_nn=1, n_show=5):
-    """Nhận dạng một ảnh đã tiền xử lý.
+    """Nhận dạng một ảnh đã tiền xử lý (FaceNet: ảnh xám chưa cân bằng histogram).
 
     Trả về dict:
       pred       : nhãn dự đoán (0..C-1)
@@ -195,7 +237,7 @@ def fitted_svm(G, y, max_items=8):
 def holdout_scores(bank, stream, k_dim=None, k_nn=1):
     """Accuracy và F1 macro của k-NN trên các ảnh giữ lại, cho cấu hình đang chọn."""
     G = gallery_features(bank, stream, k_dim)
-    Q = extract(bank, stream, bank.images_test, k_dim)
+    Q = extract(bank, stream, stream_images(bank, stream), k_dim)
     pred = KNN(k=k_nn, metric=default_metric(stream)).fit(G, bank.y_train).predict(Q)
     n_classes = len(np.unique(bank.y_train))
     return metrics.accuracy(bank.y_test, pred), metrics.f1_macro(bank.y_test, pred, n_classes)
@@ -222,7 +264,7 @@ def accuracy_vs_dim(bank, stream, ks, k_nn=1):
 
 # ------------------------------ Phân cụm -----------------------------------
 def cluster_metric(stream):
-    """Khoảng cách cho DBSCAN: cosine với PCA/LDA (tốt hơn Euclid trên ORL), Euclid với LBP."""
+    """Khoảng cách cho DBSCAN: cosine với PCA/LDA/FaceNet (tốt hơn Euclid trên ORL), Euclid với LBP."""
     return "euclidean" if stream == "LBP" else "cosine"
 
 

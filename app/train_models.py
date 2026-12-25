@@ -2,7 +2,8 @@
 
 Chạy MỘT LẦN từ thư mục gốc dự án, trước khi mở app:
     python app/train_models.py
-Kết quả: models/bank.pkl (khoảng vài chục MB) và models/facefind.pkl (bộ tìm khuôn mặt).
+Kết quả: models/bank.pkl (khoảng vài chục MB), models/facefind.pkl (bộ tìm khuôn mặt) và,
+nếu đã cài torch + facenet-pytorch, models/facenet_orl_pad.npz (embedding FaceNet, dùng chung với notebook 08).
 """
 import sys
 from pathlib import Path
@@ -14,6 +15,10 @@ import services  # noqa: E402
 
 def main():
     print("Đang huấn luyện PCA, Fisherfaces, LBP + PCA trên gallery...")
+    if services.FACENET in services.STREAMS:
+        print("Có torch + facenet-pytorch: tính thêm embedding FaceNet (luồng v), lưu models/facenet_orl_pad.npz")
+    else:
+        print("Chưa cài torch / facenet-pytorch: app chạy với 4 luồng, không có FaceNet (xem README, mục Cách chạy)")
     bank = services.build_bank()
     path = services.save_bank(bank)
     print(f"Gallery: {len(bank.y_train)} ảnh, ảnh giữ lại: {len(bank.y_test)} ảnh")

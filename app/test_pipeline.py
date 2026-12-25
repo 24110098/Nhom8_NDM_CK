@@ -143,18 +143,47 @@ def check_facefind(bank, pb, n=24):
         assert "data:image/png" in FL.section_html("A", stg)
         # ô nét đứt: ORL bỏ qua dò mặt; ảnh dò tự động mà không căn chỉnh. Chỉnh tay không có bước căn chỉnh.
         assert any(t.get("skip") for t in stg) == (source == "orl" or (how != "chỉnh tay" and not region.aligned))
-    x_fr = pl.trace_preprocess(fr.face)["equalized"]
+    tr_fr = pl.trace_preprocess(fr.face)
+    x_fr = tr_fr["equalized"]
     pre_st, x2 = PF.preprocess_stages(fr.face)
     assert np.array_equal(x2, x_fr) and len(pre_st) == 3
     for s in sv.STREAMS:
         k = None if sv.max_dim(bank, s) is None else 30
-        stg, vec = PF.stream_stages(bank, x_fr, s, k)
-        assert np.allclose(vec, sv.extract(bank, s, x_fr[None], k)[0]), s     # cùng kết quả với services.extract
-        stg += PF.classify_stages(pl.classify(bank, x_fr, s, "k-NN", k, 1), "k-NN", 1, 1.0)
+        x_s = pl.stream_input(tr_fr, s)                                       # FaceNet: ảnh chưa cân bằng
+        stg, vec = PF.stream_stages(bank, x_s, s, k)
+        assert np.allclose(vec, sv.extract(bank, s, x_s[None], k)[0], atol=1e-5), s   # cùng kết quả với services.extract
+        stg += PF.classify_stages(pl.classify(bank, x_s, s, "k-NN", k, 1), "k-NN", 1, 1.0)
         assert stg[-1].get("result") and "data:image/png" in FL.flow_html(stg)
     ov = PF.overview_html("orl", "x", False, ["PCA"], "k-NN")
     assert ov.count('class="n on') == 7, ov.count('class="n on')   # ORL, bỏ qua, không căn, tiền xử lý, PCA, k-NN, kết quả
-    print("[PASS] sơ đồ pipeline theo nguồn (webcam / tải lên / chỉnh tay / ORL) và chi tiết 4 luồng")
+    print(f"[PASS] sơ đồ pipeline theo nguồn (webcam / tải lên / chỉnh tay / ORL) và chi tiết {len(sv.STREAMS)} luồng")
+
+
+def check_facenet(bank):
+    """Luồng (v) FaceNet trong app: đầu vào chưa cân bằng, đăng ký 3 phần tử, ngưỡng, hình 3D, thời gian, phân tích."""
+    raw, eq = bank.images_raw_test[3], bank.images_test[3]
+    tr = pl.trace_preprocess(raw)
+    assert np.array_equal(pl.stream_input(tr, sv.FACENET), raw) and np.array_equal(pl.stream_input(tr, "PCA"), eq)
+    enr = [("Lan", eq, raw)]                                  # app lưu (tên, ảnh đã cân bằng, ảnh chưa cân bằng)
+    r = pl.classify(bank, raw, sv.FACENET, "k-NN", None, 1, enrolled=enr)
+    assert r["pred"] == "Lan" and r["distances"][0] < 1e-5 and r["metric"] == "cosine"
+    r = pl.classify(bank, eq, "PCA", "k-NN", 50, 1, enrolled=enr)
+    assert r["pred"] == "Lan"
+    thr = pl.calibrate_threshold(bank, sv.FACENET)
+    assert thr["balanced_accuracy"] > 0.8, thr["balanced_accuracy"]
+    G3, q3, E3 = pl.embed3d(bank, sv.FACENET, raw, pl.enrolled_images(enr, sv.FACENET))
+    assert G3.shape == (320, 3) and q3.shape == (3,) and E3.shape == (1, 3)
+    t = A.timed_steps(bank, raw, sv.FACENET, None)
+    assert "FaceNet (mạng)" in t and t["FaceNet (mạng)"] > 0
+    rep = A.holdout_report(bank, sv.FACENET)
+    gi = A.genuine_impostor(bank, sv.FACENET)
+    assert rep["dims"] == 512 and rep["accuracy"] >= 0.95 and gi["d_prime"] > 3, (rep["accuracy"], gi["d_prime"])
+    out = pl.query_cluster(bank, raw, sv.FACENET, None, "K-Means", n_clusters=40)
+    assert 0 <= out["cluster"] < 40
+    F, labels, _ = EM.features(bank, n_show=10)
+    assert F[EM.FACENET_FEATURE].shape == (100, 512)
+    print(f"[PASS] FaceNet trong app: accuracy {rep['accuracy']:.3f}, d' = {gi['d_prime']:.2f}, "
+          f"ngưỡng người lạ đúng {thr['balanced_accuracy'] * 100:.0f}%, mạng {t['FaceNet (mạng)']:.0f} ms/ảnh")
 
 
 def check_embedding(bank):
@@ -262,6 +291,8 @@ def main():
     r = pl.classify(bank, bank.images_test[1], "PCA", "k-NN", 50, 1, enrolled=[("Lan", bank.images_test[1])])
     assert r["pred"] == "Lan" and r["distances"][0] < 1e-9
     print("[PASS] B6 khuôn mặt đăng ký được nhận ra")
+    if sv.FACENET in sv.STREAMS:
+        check_facenet(bank)
     try:
         pl.classify(bank, x, "PCA", "SVM tuyến tính", 50)
         print("[GHI CHÚ] LinearSVM đã được cài")

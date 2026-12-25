@@ -1,12 +1,12 @@
 """Dựng sơ đồ pipeline của trang ① theo NGUỒN ảnh và theo LUỒNG đặc trưng.
 
 Ba phần, đều là dữ liệu thuần (list dict cho flow.flow_html), không phụ thuộc Streamlit:
-    overview_html   : sơ đồ tổng quan 3 nguồn -> tìm mặt -> tiền xử lý -> 4 luồng -> 2 bộ phân lớp,
+    overview_html   : sơ đồ tổng quan 3 nguồn -> tìm mặt -> tiền xử lý -> 4 luồng (+ FaceNet) -> 2 bộ phân lớp,
                       tô sáng đường đi của ảnh đang xem.
     source_stages   : các bước từ ảnh vào tới khuôn mặt đã cắt; KHÁC NHAU theo nguồn
                       (webcam / tải lên: dò ứng viên -> chọn mặt -> căn chỉnh; ORL: bỏ qua; chỉnh tay).
     preprocess_stages, stream_stages, classify_stages : các bước chi tiết của tiền xử lý,
-                      của từng luồng (LBP / PCA / LDA / LBP + PCA) và của bước so khớp.
+                      của từng luồng (LBP / PCA / LDA / LBP + PCA / FaceNet) và của bước so khớp.
 
 Mọi phép tính gọi code của nhóm trong src/ (qua bank đã huấn luyện); ở đây chỉ đo thời gian
 và giữ lại ảnh trung gian để vẽ.
@@ -109,7 +109,8 @@ def overview_html(source, how, aligned, streams, classifier):
                      node("Bỏ qua (ORL đã cắt)", source == "orl", skip=True)]),
         ("Căn chỉnh", [node("DFFS / hai mắt", source != "orl" and aligned),
                        node("Không căn", source == "orl" or not aligned, skip=True)]),
-        ("Tiền xử lý", [node("Xám → 92×112<br>→ cân bằng hist.", True)]),
+        ("Tiền xử lý", [node("Xám → 92×112<br>→ cân bằng hist."
+                             + ("<br>(FaceNet: bỏ cân bằng)" if sv.FACENET in sv.STREAMS else ""), True)]),
         ("Luồng", [node(sv.STREAM_NAMES[s].replace(": ", "<br>"), s in streams) for s in sv.STREAMS]),
         ("Phân lớp", [node(c, c == classifier) for c in sv.CLASSIFIERS]),
         ("Kết quả", [node("Danh tính /<br>người lạ", True)]),
@@ -210,7 +211,11 @@ def _lbp_part(bank, x):
 
 
 def stream_stages(bank, x, stream, k_dim=None):
-    """Các bước chi tiết của MỘT luồng trên ảnh đã tiền xử lý x. Trả về (stages, vector đặc trưng)."""
+    """Các bước chi tiết của MỘT luồng trên ảnh đã tiền xử lý x. Trả về (stages, vector đặc trưng).
+
+    Luồng FaceNet: x là ảnh xám 92x112 CHƯA cân bằng histogram (pipeline.stream_input)."""
+    if stream == sv.FACENET:
+        return _facenet_stages(bank, x)
     shape = bank.shape
     xf = flatten_images(x[None])[0]
     if stream == "LBP":
@@ -262,6 +267,26 @@ def stream_stages(bank, x, stream, k_dim=None):
         ]
         return stages, z[:k]
     raise ValueError(f"Luồng không hợp lệ: {stream}")
+
+
+def _facenet_stages(bank, x):
+    """Luồng (v) FaceNet pretrained: đệm cho vuông -> 160x160 -> chuẩn hoá -> mạng -> vector 512 chiều L2.
+    Dùng đúng src.facenet.FaceNet (prepare + transform) như notebook 08."""
+    from src.facenet import FaceNet
+    fn = FaceNet().fit()
+    face160, t1 = _timed(lambda: fn.prepare(np.asarray(x, np.uint8)[None])[0])
+    std = (face160.astype(float) - 127.5) / 128.0
+    emb, t2 = _timed(lambda: FaceNet(use_cache=False).fit().transform(np.asarray(x, np.uint8))[0])
+    feat = sv.extract(bank, sv.FACENET, np.asarray(x)[None])[0]          # = emb, lấy qua services để khớp kiểm thử
+    stages = [
+        {"title": "Ảnh xám chưa cân bằng", "sub": "FaceNet học trên ảnh tự nhiên: bỏ cân bằng histogram", "img": x},
+        {"title": "Đệm vuông → 160×160", "sub": "pad cột biên 92→112, resize song tuyến tính", "img": face160, "ms": t1},
+        {"title": "Chuẩn hoá", "sub": "(x − 127.5) / 128, xám → 3 kênh", "img": _norm01(std)},
+        {"title": "InceptionResnetV1", "sub": "trọng số VGGFace2, không học gì từ ORL", "img": FL.barcode(emb),
+         "ms": t2},
+        {"title": f"Embedding {feat.size} chiều", "sub": "chuẩn hoá L2 · so khớp cosine", "img": FL.barcode(feat)},
+    ]
+    return stages, feat
 
 
 # ================================================================ D. so khớp + kết quả

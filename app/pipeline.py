@@ -115,6 +115,12 @@ def trace_preprocess(face):
     }
 
 
+def stream_input(pre, stream):
+    """Ảnh đầu vào của một luồng từ kết quả trace_preprocess: FaceNet dùng ảnh xám đã resize
+    92x112 nhưng CHƯA cân bằng histogram (mạng học trên ảnh tự nhiên); các luồng khác dùng ảnh đã cân bằng."""
+    return pre["resized"] if stream == sv.FACENET else pre["equalized"]
+
+
 # =========================== B3. LBP ===========================
 def lbp_pixel(img, r, c):
     """Giải thích mã LBP tại pixel (r, c) của ảnh đã tiền xử lý (1 <= r < H-1).
@@ -170,14 +176,31 @@ def trace_pca(bank, img, ks=(1, 5, 10, 20, 50, 100, 200)):
 
 
 SPACE_STREAM = {"PCA": "PCA", "LDA": "LDA", "LBP": "LBP + PCA", "LBP + PCA": "LBP + PCA"}
+_FACENET_PCA3 = {}
+
+
+def _facenet_pca3(bank):
+    """PCA 3 chiều (src.pca) của 320 embedding FaceNet gallery, chỉ để VẼ (phân lớp vẫn dùng đủ 512 chiều)."""
+    key = id(bank)
+    if key not in _FACENET_PCA3:
+        _FACENET_PCA3[key] = PCA(3).fit(sv.gallery_features(bank, sv.FACENET))
+    return _FACENET_PCA3[key]
 
 
 def embed3d(bank, stream, img=None, extra_imgs=None):
     """Toạ độ 3 chiều đầu của gallery trong không gian của luồng (PCA, LDA hoặc LBP+PCA).
 
     Luồng LBP (2891 chiều, không giảm chiều) được vẽ trong không gian LBP+PCA.
+    Luồng FaceNet (512 chiều) được vẽ bằng PCA 3 chiều của các embedding gallery;
+    khi đó img và extra_imgs là ảnh xám CHƯA cân bằng histogram (xem stream_input).
     Trả về (G3, q3 hoặc None, E3 hoặc None) cho gallery, ảnh truy vấn, ảnh đã đăng ký.
     """
+    if stream == sv.FACENET:
+        p3 = _facenet_pca3(bank)
+        G3 = p3.transform(sv.gallery_features(bank, sv.FACENET))
+        q3 = p3.transform(sv.extract(bank, stream, img[None]))[0] if img is not None else None
+        E3 = p3.transform(sv.extract(bank, stream, np.stack(extra_imgs))) if extra_imgs else None
+        return G3, q3, E3
     s = SPACE_STREAM[stream]
     G3 = bank.gallery[s][:, :3]
     q3 = sv.extract(bank, s, img[None], 3)[0] if img is not None else None
@@ -186,26 +209,42 @@ def embed3d(bank, stream, img=None, extra_imgs=None):
 
 
 # =========================== B6. Phân lớp ===========================
+def enrolled_names(enrolled):
+    return [e[0] for e in enrolled or []]
+
+
+def enrolled_images(enrolled, stream=None):
+    """Ảnh của các khuôn mặt đã đăng ký, đúng loại đầu vào của luồng.
+
+    Mỗi phần tử enrolled là (tên, ảnh đã cân bằng) hoặc (tên, ảnh đã cân bằng, ảnh chưa cân bằng).
+    FaceNet lấy ảnh chưa cân bằng nếu có (ảnh đăng ký từ bản app cũ chỉ có ảnh đã cân bằng)."""
+    if stream == sv.FACENET:
+        return [e[2] if len(e) > 2 else e[1] for e in enrolled or []]
+    return [e[1] for e in enrolled or []]
+
+
 def gallery_with_enrolled(bank, stream, k_dim, enrolled):
     """Đặc trưng + tên + ảnh hiển thị của gallery ORL cộng các khuôn mặt đã đăng ký.
 
-    enrolled: list (tên, ảnh_đã_tiền_xử_lý). Mô hình giảm chiều KHÔNG học lại; ảnh mới
-    chỉ được chiếu vào không gian sẵn có (giống thêm người vào CSDL của hệ thống thật).
+    enrolled: list (tên, ảnh_đã_tiền_xử_lý[, ảnh chưa cân bằng cho FaceNet]). Mô hình giảm chiều
+    KHÔNG học lại; ảnh mới chỉ được chiếu vào không gian sẵn có (giống thêm người vào CSDL của hệ thống thật).
     """
     G = sv.gallery_features(bank, stream, k_dim)
     names = np.array([f"Người {i + 1}" for i in bank.y_train], dtype=object)
     thumbs = list(bank.images_raw_train)
     if enrolled:
-        E = sv.extract(bank, stream, np.stack([im for _, im in enrolled]), k_dim)
+        E = sv.extract(bank, stream, np.stack(enrolled_images(enrolled, stream)), k_dim)
         G = np.vstack([G, E])
-        names = np.concatenate([names, np.array([n for n, _ in enrolled], dtype=object)])
-        thumbs += [im for _, im in enrolled]
+        names = np.concatenate([names, np.array(enrolled_names(enrolled), dtype=object)])
+        thumbs += enrolled_images(enrolled)
     return G, names, thumbs
 
 
 def classify(bank, img, stream, classifier="k-NN", k_dim=None, k_nn=1, n_show=5,
              enrolled=None, threshold=None):
     """Nhận dạng một khuôn mặt đã tiền xử lý bằng KNN / LinearSVM của src.
+
+    img: ảnh đầu vào của luồng (stream_input): FaceNet nhận ảnh chưa cân bằng histogram.
 
     threshold: nếu khoảng cách tới láng giềng gần nhất > threshold thì báo "người lạ".
     Ném NotImplementedError khi chọn bộ phân lớp nhóm chưa cài.
@@ -253,7 +292,7 @@ def calibrate_threshold(bank, stream, k_dim=None):
     Ngưỡng = giá trị tách hai nhóm tốt nhất (cực đại trung bình hai tỉ lệ đúng).
     """
     G = sv.gallery_features(bank, stream, k_dim)
-    Q = sv.extract(bank, stream, bank.images_test, k_dim)
+    Q = sv.extract(bank, stream, sv.stream_images(bank, stream), k_dim)
     metric = sv.default_metric(stream)
     known = KNN(k=1, metric=metric).fit(G, bank.y_train).kneighbors(Q)[0][:, 0]
     unknown = np.empty(len(Q))

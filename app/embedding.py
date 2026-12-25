@@ -1,4 +1,5 @@
 """Trực quan hoá không gian đặc trưng (mục 4.2) cho app: PCA, kernel PCA, t-SNE, UMAP.
+Có thêm embedding FaceNet (nâng cao 4.1) nếu máy đã cài torch + facenet-pytorch.
 
 Cùng cách làm với notebook 07:
 - Dùng đủ 400 ảnh (gallery + ảnh giữ lại của bank). Chọn n người để VẼ; các không gian (PCA, LDA,
@@ -21,6 +22,13 @@ from src.pca import PCA
 from src.preprocess import flatten_images
 
 FEATURES = ["Pixel → PCA 50", "LBP → PCA 50", "LDA (Fisherfaces)"]
+FACENET_FEATURE = "FaceNet 512 (pretrained)"
+try:                                                  # luồng (v): chỉ khi đã cài torch + facenet-pytorch
+    import services as _sv
+    if _sv.FACENET in _sv.STREAMS:
+        FEATURES.append(FACENET_FEATURE)
+except Exception:
+    pass
 METHODS = ["PCA", "Kernel PCA", "t-SNE", "UMAP"]
 
 try:
@@ -59,6 +67,11 @@ def features(bank, n_show=12, lbp_cache=None):
         "LBP → PCA 50": pca_lbp.transform(X_lbp[show]),
         "LDA (Fisherfaces)": ff.transform(X_pix[show]),
     }
+    if FACENET_FEATURE in FEATURES:
+        # FaceNet không học gì từ ORL nên không cần tách người học / người vẽ; nhận ảnh GỐC (chưa cân bằng).
+        from src.facenet import FaceNet
+        raw = np.concatenate([bank.images_raw_train, bank.images_raw_test])
+        F[FACENET_FEATURE] = FaceNet().fit().transform(raw[show])
     info = {"n_show": int(n_show), "n_fit_people": int(C_fit), "n_points": int(show.sum()), "lda_dims": int(n_lda)}
     return F, y[show], info
 

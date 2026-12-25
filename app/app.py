@@ -59,9 +59,12 @@ NOT_DONE = {
 @st.cache_resource(show_spinner="Đang nạp mô hình...")
 def get_bank():
     if sv.DEFAULT_BANK_PATH.exists():
-        return sv.load_bank()
-    bank = sv.build_bank()       # chưa có file thì huấn luyện tại chỗ rồi lưu
-    sv.save_bank(bank)
+        bank = sv.load_bank()
+    else:
+        bank = sv.build_bank()       # chưa có file thì huấn luyện tại chỗ rồi lưu
+        sv.save_bank(bank)
+    if sv.FACENET in sv.STREAMS:
+        sv.gallery_features(bank, sv.FACENET)   # bank.pkl cũ chưa có FaceNet: tính bổ sung một lần
     return bank
 
 
@@ -128,7 +131,7 @@ def cached_kmeans_history(n_people, n_clusters, seed):
 
 @st.cache_data(show_spinner="Đang so sánh 4 luồng đặc trưng...")
 def cached_compare(k_nn):
-    return A.compare_streams(get_bank(), {"PCA": 50, "LDA": 39, "LBP": None, "LBP + PCA": 50}, k_nn)
+    return A.compare_streams(get_bank(), {"PCA": 50, "LDA": 39, "LBP": None, "LBP + PCA": 50, sv.FACENET: None}, k_nn)
 
 
 @st.cache_data(show_spinner="Đang đánh giá trên ảnh giữ lại...")
@@ -501,7 +504,8 @@ def page_live(bank, cfg):
     img, box, how, true_label = got                # box: FaceResult (khung có thể nghiêng)
     face = box.face
     pre = pl.trace_preprocess(face)
-    x = pre["equalized"]                       # ảnh 112x92 đã tiền xử lý: đầu vào của mọi luồng
+    x = pre["equalized"]                       # ảnh 112x92 đã tiền xử lý: đầu vào của 4 luồng LBP / PCA / LDA / LBP+PCA
+    x_in = pl.stream_input(pre, cfg["stream"])  # FaceNet: ảnh 112x92 CHƯA cân bằng histogram
 
     enrolled = st.session_state.setdefault("enrolled", [])
     stream, k_dim = cfg["stream"], cfg["k_dim"]
@@ -509,7 +513,7 @@ def page_live(bank, cfg):
 
     # ----------------------------------------------------------- kết quả tóm tắt
     try:
-        res = pl.classify(bank, x, stream, cfg["classifier"], k_dim, cfg["k_nn"], n_show=5,
+        res = pl.classify(bank, x_in, stream, cfg["classifier"], k_dim, cfg["k_nn"], n_show=5,
                           enrolled=enrolled, threshold=thr["threshold"])
     except NotImplementedError:
         res = None
@@ -532,7 +536,7 @@ def page_live(bank, cfg):
         with st.popover("➕ Đăng ký khuôn mặt này vào gallery"):
             name = st.text_input("Tên", key="enroll_name")
             if st.button("Thêm", disabled=not name):
-                enrolled.append((name, x.copy()))
+                enrolled.append((name, x.copy(), pre["resized"].copy()))   # ảnh thứ 3 cho FaceNet
                 st.toast(f"Đã thêm 1 ảnh của {name}. Nên thêm 3–5 ảnh với góc mặt khác nhau.")
                 st.rerun()
 
@@ -549,9 +553,11 @@ def page_live(bank, cfg):
     # ----------------------------------------------------------- sơ đồ pipeline có ảnh thật
     with st.expander("🧭 Pipeline xử lý ảnh này: theo nguồn và theo luồng", expanded=True):
         source = st.session_state.get("live_source", "orl")
-        view = st.radio("Chi tiết luồng", ["Luồng đang chọn", "Cả 4 luồng"], horizontal=True, key="flow_view",
-                        help="Cả 4 luồng: cùng khuôn mặt chạy song song qua LBP, PCA, LDA và LBP + PCA, "
-                             "mỗi luồng có bước so khớp và kết quả riêng.")
+        all_label = f"Cả {len(sv.STREAMS)} luồng"
+        view = st.radio("Chi tiết luồng", ["Luồng đang chọn", all_label], horizontal=True, key="flow_view",
+                        help="Cùng khuôn mặt chạy song song qua mọi luồng (LBP, PCA, LDA, LBP + PCA"
+                             + (", FaceNet" if sv.FACENET in sv.STREAMS else "") +
+                             "), mỗi luồng có bước so khớp và kết quả riêng.")
         streams = [stream] if view == "Luồng đang chọn" else list(sv.STREAMS)
         st.markdown(PF.overview_html(source, how, box.aligned, streams, cfg["classifier"]), unsafe_allow_html=True)
 
@@ -566,19 +572,19 @@ def page_live(bank, cfg):
         st.markdown(FL.section_html("B. Tiền xử lý", pre_stages, note="src.preprocess.preprocess_image"),
                     unsafe_allow_html=True)
 
-        letters = "CDEF"
+        letters = "CDEFG"                          # đủ cho 5 luồng (thêm FaceNet)
         for n_s, s in enumerate(streams):
             top_k = sv.max_dim(bank, s)
             k_s = None if top_k is None else min(k_dim or 50, int(top_k))
-            stg, vec = PF.stream_stages(bank, x, s, k_s)
+            stg, vec = PF.stream_stages(bank, pl.stream_input(pre, s), s, k_s)
             if s == stream:
                 r_s, t_s = res, times[f"Phân lớp ({stream})"]
             else:
                 try:
                     th_s = cached_threshold(s, k_s)["threshold"]
                     t0 = time.perf_counter()
-                    r_s = pl.classify(bank, x, s, cfg["classifier"], k_s, cfg["k_nn"], n_show=5,
-                                      enrolled=enrolled, threshold=th_s)
+                    r_s = pl.classify(bank, pl.stream_input(pre, s), s, cfg["classifier"], k_s, cfg["k_nn"],
+                                      n_show=5, enrolled=enrolled, threshold=th_s)
                     t_s = (time.perf_counter() - t0) * 1000
                 except NotImplementedError:
                     r_s, t_s = None, None
@@ -607,7 +613,7 @@ def page_live(bank, cfg):
                 delta_color="off")
     total = sum(v for v in times.values() if v == v)
     m[4].metric("Thời gian xử lý", f"{total:.1f} ms", f"≈ {1000 / max(total, 1e-9):.0f} khuôn mặt/giây", delta_color="off")
-    dims_now = {"LBP": 2891, "PCA": k_dim, "LDA": k_dim, "LBP + PCA": k_dim}[stream]
+    dims_now = {"LBP": 2891, sv.FACENET: 512}.get(stream, k_dim)
     m[5].metric("Số chiều đặc trưng", f"{dims_now}", f"nén {10304 / dims_now:.0f}× so với 10304 pixel"
                 if dims_now and dims_now < 10304 else None, delta_color="off")
 
@@ -760,14 +766,14 @@ def page_live(bank, cfg):
                                   f"Eigenface {ei}: {bank.pca.explained_variance_ratio_[ei - 1] * 100:.1f}% phương sai"),
                  key="b4_eig")
         with c2:
-            G3, q3, E3 = pl.embed3d(bank, "PCA", x, [im for _, im in enrolled])
+            G3, q3, E3 = pl.embed3d(bank, "PCA", x, pl.enrolled_images(enrolled))
             if anim_on():
                 plot(an.face_journey(G3, bank.y_train, q3, [f"z{i + 1} = {v:.2f}" for i, v in enumerate(q3)],
                                      prefix="PC"), key="b4_journey")
                 st.caption("Toạ độ của khuôn mặt chính là các hệ số z<sub>i</sub>: đi z1 theo PC1, z2 theo PC2, z3 theo PC3.",
                            unsafe_allow_html=True)
             else:
-                plot(f3.space_3d(G3, bank.y_train, "PC", q3, E3=E3, enrolled_names=[n for n, _ in enrolled],
+                plot(f3.space_3d(G3, bank.y_train, "PC", q3, E3=E3, enrolled_names=pl.enrolled_names(enrolled),
                                  title="Không gian PCA (3 trục đầu)"), key="b4_space")
 
     # ----------------------------------------------------------- B5
@@ -775,14 +781,14 @@ def page_live(bank, cfg):
         explain("LDA tìm W cực đại |WᵀS<sub>B</sub>W| / |WᵀS<sub>W</sub>W|: các lớp xa nhau (S<sub>B</sub> lớn) "
                 "và mỗi lớp co cụm (S<sub>W</sub> nhỏ). Vì S<sub>W</sub> suy biến khi số chiều ≫ số ảnh, "
                 "Fisherfaces chiếu PCA trước rồi mới LDA; tối đa C − 1 = 39 chiều.")
-        G3, q3, E3 = pl.embed3d(bank, "LDA", x, [im for _, im in enrolled])
+        G3, q3, E3 = pl.embed3d(bank, "LDA", x, pl.enrolled_images(enrolled))
         c1, c2 = st.columns([2, 1])
         with c1:
             if anim_on():
                 plot(an.face_journey(G3, bank.y_train, q3, [f"y{i + 1} = {v:.3f}" for i, v in enumerate(q3)],
                                      prefix="LD"), key="b5_journey")
             else:
-                plot(f3.space_3d(G3, bank.y_train, "LD", q3, E3=E3, enrolled_names=[n for n, _ in enrolled],
+                plot(f3.space_3d(G3, bank.y_train, "LD", q3, E3=E3, enrolled_names=pl.enrolled_names(enrolled),
                                  title="Không gian Fisher (LD1–LD3)"), key="b5_space")
         with c2:
             fi = st.slider("Fisherface số", 1, 20, 1)
@@ -801,22 +807,25 @@ def page_live(bank, cfg):
     # ----------------------------------------------------------- B6
     with tabs[5]:
         explain(f"Luồng <b>{sv.STREAM_NAMES[stream]}</b>, bộ phân lớp <b>{cfg['classifier']}</b>. "
-                "k-NN gán nhãn theo đa số trong k ảnh gần nhất (khoảng cách Chi-square với LBP, Euclid với "
-                "PCA/LDA). Nếu ảnh gần nhất vẫn xa hơn <b>ngưỡng người lạ</b> thì không gán danh tính.")
+                "k-NN gán nhãn theo đa số trong k ảnh gần nhất (khoảng cách Chi-square với LBP, cosine với "
+                "FaceNet, Euclid với PCA/LDA). Nếu ảnh gần nhất vẫn xa hơn <b>ngưỡng người lạ</b> thì không gán danh tính.")
         if res is None:
             not_done(cfg["classifier"])
         else:
-            G3, q3, E3 = pl.embed3d(bank, stream, x, [im for _, im in enrolled])
+            G3, q3, E3 = pl.embed3d(bank, stream, x_in, pl.enrolled_images(enrolled, stream))
             space = "LD" if stream == "LDA" else "PC"
             if anim_on():
                 plot(an.face_journey(G3, bank.y_train, q3, [f"toạ độ {i + 1} = {v:.3g}" for i, v in enumerate(q3)],
                                      neighbors=res["neighbors"], prefix=space), key="b6_journey")
             else:
                 plot(f3.space_3d(G3, bank.y_train, space, q3, neighbors=res["neighbors"], E3=E3,
-                                 enrolled_names=[n for n, _ in enrolled],
+                                 enrolled_names=pl.enrolled_names(enrolled),
                                  title="Đường nối tới các láng giềng gần nhất (nét đậm = gần nhất)"), key="b6_space")
             if stream in ("LBP", "LBP + PCA"):
                 st.caption("Hình 3D vẽ trong không gian LBP+PCA; khoảng cách để phân lớp tính trên đủ số chiều đã chọn.")
+            elif stream == sv.FACENET:
+                st.caption("Hình 3D: PCA 3 chiều của 320 embedding FaceNet gallery (chỉ để vẽ); khoảng cách cosine "
+                           "để phân lớp tính trên đủ 512 chiều.")
             cols = st.columns(len(res["neighbors"]))
             for col, j, d in zip(cols, res["neighbors"], res["distances"]):
                 col.image(res["thumbs"][j], width=105, caption=f"{res['names'][j]}\nd={d:.3g}")
@@ -843,23 +852,25 @@ def page_live(bank, cfg):
     with tabs[6]:
         c1, c2, c3 = st.columns(3)
         method = c1.selectbox("Thuật toán", sv.CLUSTERERS, key="b7_m")
-        cstream = c2.selectbox("Luồng", ["PCA", "LBP + PCA", "LBP"], key="b7_s")
-        kd = None if cstream == "LBP" else 50
+        cstream = c2.selectbox("Luồng", ["PCA", "LBP + PCA", "LBP"] + ([sv.FACENET] if sv.FACENET in sv.STREAMS else []),
+                               key="b7_s")
+        kd = None if cstream in ("LBP", sv.FACENET) else 50
+        xq = pl.stream_input(pre, cstream)
         try:
             if method == "K-Means":
                 K = c3.slider("K", 5, 60, 40, key="b7_k")
-                out = pl.query_cluster(bank, x, cstream, kd, "K-Means", n_clusters=K)
+                out = pl.query_cluster(bank, xq, cstream, kd, "K-Means", n_clusters=K)
                 st.markdown(f"Khuôn mặt rơi vào **cụm {out['cluster']}** (tâm cụm gần nhất).")
             elif method == sv.WARD:
                 K = c3.slider("Số cụm (cắt cây)", 5, 60, 40, key="b7_wk")
-                out = pl.query_cluster(bank, x, cstream, kd, sv.WARD, n_clusters=K)
+                out = pl.query_cluster(bank, xq, cstream, kd, sv.WARD, n_clusters=K)
                 st.markdown(f"Khuôn mặt được xếp vào **cụm {out['cluster']}**: thêm vào cụm này làm tổng bình "
                             f"phương trong cụm tăng ít nhất (Δ = n/(n+1)·‖q − μ‖² = {out['ward_cost']:.3g}).")
             else:
                 ms = c3.slider("min_samples", 2, 8, 4, key="b7_ms")
                 pct = st.slider("eps = phân vị thứ ... của đường k-distance", 5, 95, 70, step=5, key="b7_eps")
                 eps = float(np.percentile(cached_kdistance(cstream, kd, ms), pct))
-                out = pl.query_cluster(bank, x, cstream, kd, "DBSCAN", eps=eps, min_samples=ms)
+                out = pl.query_cluster(bank, xq, cstream, kd, "DBSCAN", eps=eps, min_samples=ms)
                 st.markdown(f"Trong bán kính eps = {out['eps']:.3g} có **{out['n_near']}** ảnh gallery → "
                             f"khuôn mặt là **{out['status']}**" +
                             (f" của **cụm {out['cluster']}**." if out["cluster"] >= 0 else "."))
@@ -881,7 +892,7 @@ def page_live(bank, cfg):
             plot(fig, key="b7_fig")
 
     if enrolled:
-        st.sidebar.markdown("**Đã đăng ký trong phiên:** " + ", ".join(sorted({n for n, _ in enrolled})) +
+        st.sidebar.markdown("**Đã đăng ký trong phiên:** " + ", ".join(sorted(set(pl.enrolled_names(enrolled)))) +
                             f" ({len(enrolled)} ảnh)")
         if st.sidebar.button("Xoá các khuôn mặt đã đăng ký"):
             st.session_state["enrolled"] = []
@@ -1162,7 +1173,7 @@ def page_analysis(bank):
     explain("Đánh giá trên 80 ảnh giữ lại (2 ảnh/người, không dùng khi huấn luyện) bằng k-NN và các độ đo "
             "của src/metrics.py. Đây là MỘT lần chia để app phản hồi nhanh; số liệu chính thức của báo cáo "
             "lấy từ cross-validation 5 fold trong notebook.")
-    t = st.tabs(["So sánh 4 luồng", "Phân lớp chi tiết", "Người quen / người lạ", "Số chiều", "Phân cụm theo K"])
+    t = st.tabs([f"So sánh {len(sv.STREAMS)} luồng", "Phân lớp chi tiết", "Người quen / người lạ", "Số chiều", "Phân cụm theo K"])
 
     with t[0]:
         k_nn = st.select_slider("k của k-NN", [1, 3, 5], 1, key="cmp_k")

@@ -2,6 +2,9 @@
 
 ```bash
 pip install -r requirements.txt     # cần thêm: plotly (đồ thị 3D), opencv-python (phát hiện mặt)
+# Tuỳ chọn, để app có luồng (v) FaceNet (nâng cao 4.1):
+pip install torch torchvision tqdm requests
+pip install --no-deps facenet-pytorch
 python app/train_models.py          # chạy lại mỗi khi sửa src/ để app dùng mô hình mới nhất
 python app/test_services.py         # kiểm thử logic
 python app/test_pipeline.py         # kiểm thử các bước ghi vết, hình 3D và hoạt ảnh
@@ -21,11 +24,24 @@ Giải thích chi tiết từng hàm và công thức: [GIAI_THICH_APP.md](GIAI_
 | `facefind.py` | Tìm khuôn mặt trên ảnh bất kỳ: MB-LBP (scikit-image) / Haar / eigenface → chọn bằng LDA mặt-không mặt (src) → căn chỉnh bằng DFFS của PCA, hoặc theo hai mắt bằng `src.preprocess.align_face` |
 | `parts.py` | Phát hiện mắt, mũi, miệng bằng eigen-part (PCA của src) + ràng buộc hình học; đặc trưng từng bộ phận |
 | `flow.py` | Vẽ sơ đồ pipeline (HTML + CSS, ảnh nhúng base64): `flow_html`, `section_html` |
-| `pipeline_flow.py` | Dựng các bước của sơ đồ theo **nguồn** (webcam / tải lên / chỉnh tay / ORL) và theo **luồng** (LBP / PCA / LDA / LBP + PCA); không phụ thuộc Streamlit |
+| `pipeline_flow.py` | Dựng các bước của sơ đồ theo **nguồn** (webcam / tải lên / chỉnh tay / ORL) và theo **luồng** (LBP / PCA / LDA / LBP + PCA / FaceNet); không phụ thuộc Streamlit |
 | `embedding.py` | Không gian đặc trưng (4.2): PCA, kernel PCA (src), t-SNE (scikit-learn), UMAP (umap-learn); 1-NN, trustworthiness |
 | `animations.py` | Hoạt ảnh mượt (tự sinh khung trung gian) và nút 🔄 Xoay 360° |
-| `app.py` | Giao diện Streamlit, 4 trang |
+| `app.py` | Giao diện Streamlit, 5 trang |
 | `PROMPT_APP.md` | Prompt mô tả yêu cầu của app (ghi vào phần khai báo AI của báo cáo) |
+
+## Luồng (v) FaceNet (nâng cao 4.1)
+Nếu máy đã cài `torch` và `facenet-pytorch`, app tự có thêm luồng **(v) FaceNet: học sâu pretrained** (`src/facenet.py`, cùng cách làm với notebook 08). Chưa cài thì app vẫn chạy bình thường với 4 luồng.
+
+- **Đầu vào:** ảnh xám 92×112 **chưa** cân bằng histogram, vì mạng học trên ảnh tự nhiên. Ảnh ORL dùng `images_raw_*`; ảnh webcam / tải lên dùng ảnh sau bước resize.
+- **Đặc trưng và khoảng cách:** embedding 512 chiều chuẩn L2, so khớp bằng cosine. Không có thanh chọn số chiều.
+- **Bộ đệm:** embedding của 400 ảnh ORL lưu ở `models/facenet_orl_pad.npz`, dùng chung với notebook 08. `bank.pkl` cũ chưa có FaceNet thì app tự tính bổ sung khi mở, không cần huấn luyện lại.
+- **FaceNet có mặt ở:**
+  - trang ①: chọn luồng, sơ đồ pipeline (đệm vuông → 160×160 → chuẩn hoá → InceptionResnetV1 → vector 512), B6 (3D = PCA 3 chiều của embedding gallery), B7, đăng ký khuôn mặt;
+  - trang ②: tab 4.2;
+  - trang ③;
+  - trang ⑤: bảng so sánh, phân lớp chi tiết, người quen / người lạ.
+- **Thời gian:** ms/ảnh của FaceNet trên trang ⑤ và thời gian "FaceNet (mạng)" ở B6 đo khi chạy mạng thật, không lấy embedding từ bộ đệm.
 
 ## Các trang
 
@@ -33,7 +49,7 @@ Giải thích chi tiết từng hàm và công thức: [GIAI_THICH_APP.md](GIAI_
 2. **Mô hình vận hành (3D)**: PCA từng bước trên đám mây điểm thật, PCA vs LDA, k-NN với quả cầu bán kính, **hoạt ảnh K-Means**, DBSCAN với quả cầu eps, **phân cấp Ward** (hoạt ảnh gộp cụm + dendrogram); tab **Không gian đặc trưng (4.2)**: chiếu pixel / LBP / LDA xuống 2D hoặc 3D bằng PCA, kernel PCA, t-SNE, UMAP, có hoạt ảnh biến hình từ PCA và bảng so sánh.
 3. **Phân cụm**: K-Means / DBSCAN / phân cấp Ward (`Agglomerative` của nhóm) trên toàn bộ gallery, biểu đồ 3D, dendrogram và các độ đo.
 4. **Giảm chiều & đánh giá**: eigenfaces, fisherfaces (cả dạng bề mặt 3D), tái tạo ảnh, accuracy theo số chiều.
-5. **Phân tích mô hình**: so sánh 4 luồng (bảng + biểu đồ radar), ma trận nhầm lẫn và P/R/F1 từng người, phân tích người quen / người lạ (d', FAR, FRR, EER, ROC), scree PCA/LDA, bề mặt 3D accuracy theo (số chiều, k), độ đo K-Means theo K.
+5. **Phân tích mô hình**: so sánh 4 luồng, thêm FaceNet nếu đã cài (bảng + biểu đồ radar), ma trận nhầm lẫn và P/R/F1 từng người, phân tích người quen / người lạ (d', FAR, FRR, EER, ROC), scree PCA/LDA, bề mặt 3D accuracy theo (số chiều, k), độ đo K-Means theo K.
 
 ## Thông số phân tích trên trang ①
 | Nơi | Thông số |
@@ -53,10 +69,10 @@ App tự tìm khuôn mặt ở mọi vị trí và kích thước (kể cả m�
 ## Mắt · mũi · miệng và pipeline
 Trang ① có sơ đồ pipeline (ảnh thật + thời gian đo) và tab **👁 Mắt·mũi·miệng**. Sơ đồ gồm:
 
-- **Tổng quan**: 3 nguồn → tìm mặt → căn chỉnh → tiền xử lý → 4 luồng → 2 bộ phân lớp → kết quả; ô viền đỏ là đường đi của ảnh đang xem.
+- **Tổng quan**: 3 nguồn → tìm mặt → căn chỉnh → tiền xử lý → 4 luồng (+ FaceNet) → 2 bộ phân lớp → kết quả; ô viền đỏ là đường đi của ảnh đang xem.
 - **A. Nguồn → khuôn mặt**, khác nhau theo nguồn. Webcam / tải lên: ảnh vào → ứng viên (MB-LBP / Haar / eigenface) → chọn mặt (LDA mặt/không mặt + DFFS) → căn chỉnh (không gian mặt hoặc `align_face` theo hai mắt) → khuôn mặt đã cắt. Chỉnh tay: khung tay → cắt. ORL: bỏ qua dò mặt (ô nét đứt).
 - **B. Tiền xử lý**: xám → 92×112 → cân bằng histogram (kèm bước phụ mắt·mũi·miệng).
-- **C–F. Từng luồng**, chọn "Luồng đang chọn" hoặc "Cả 4 luồng": LBP (mã uniform → lưới 7×7 → histogram từng ô → vector 2891); PCA (duỗi pixel → trừ mặt trung bình → eigenface → chiếu z → ảnh tái tạo); LDA (duỗi pixel → PCA 150 → fisherface → chiếu LDA); LBP + PCA (LBP → histogram nối → trừ trung bình → chiếu PCA). Mỗi luồng kết thúc bằng so khớp gallery (5 ảnh gần nhất) và kết quả riêng, có ghi đúng / sai / người lạ. Bộ phát hiện học một lần khi mở app (2–3 giây). Hướng dẫn chi tiết và giới hạn: mục 3.4–3.5 của PDF hướng dẫn chung.
+- **C–G. Từng luồng**, chọn "Luồng đang chọn" hoặc "Cả N luồng": LBP (mã uniform → lưới 7×7 → histogram từng ô → vector 2891); PCA (duỗi pixel → trừ mặt trung bình → eigenface → chiếu z → ảnh tái tạo); LDA (duỗi pixel → PCA 150 → fisherface → chiếu LDA); LBP + PCA (LBP → histogram nối → trừ trung bình → chiếu PCA); FaceNet (ảnh chưa cân bằng → đệm vuông 160×160 → chuẩn hoá → InceptionResnetV1 → embedding 512). Mỗi luồng kết thúc bằng so khớp gallery (5 ảnh gần nhất) và kết quả riêng, có ghi đúng / sai / người lạ. Bộ phát hiện học một lần khi mở app (2–3 giây). Hướng dẫn chi tiết và giới hạn: mục 3.4–3.5 của PDF hướng dẫn chung.
 
 ## Hoạt ảnh
 Công tắc **✨ Hoạt ảnh mượt** ở thanh bên (mặc định bật). Mỗi hình động có ▶ Phát / ⏸ Dừng / ⏮ Về đầu, thanh trượt để dừng ở bất kỳ khung nào, và 🔄 Xoay 360°. Có thể xoay / phóng to bằng chuột cả khi đang phát.

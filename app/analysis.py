@@ -75,16 +75,24 @@ def timed_steps(bank, face, stream, k_dim, classifier="k-NN", k_nn=1, enrolled=N
             ts.append((time.perf_counter() - t) * 1000)
         return out, float(np.median(ts))
 
-    pre, t_pre = ms(lambda: pl.trace_preprocess(face)["equalized"])
+    tr, t_pre = ms(lambda: pl.trace_preprocess(face))
+    pre = tr["equalized"]
     _, t_lbp = ms(lambda: grid_histogram(lbp_uniform(pre), bank.grid))
     _, t_pca = ms(lambda: bank.pca.transform(flatten_images(pre[None])))
     _, t_lda = ms(lambda: bank.fisher.transform(flatten_images(pre[None])))
+    out = {"Tiền xử lý": t_pre, "LBP": t_lbp, "Chiếu PCA": t_pca, "Chiếu LDA": t_lda}
+    if stream == sv.FACENET:
+        # use_cache=False: đo thời gian chạy mạng thật, không lấy embedding đã nhớ.
+        from src.facenet import FaceNet
+        fn = FaceNet(use_cache=False).fit()
+        _, out["FaceNet (mạng)"] = ms(lambda: fn.transform(tr["resized"]))
     try:
-        _, t_cls = ms(lambda: pl.classify(bank, pre, stream, classifier, k_dim, k_nn, enrolled=enrolled))
+        x_in = pl.stream_input(tr, stream)
+        _, t_cls = ms(lambda: pl.classify(bank, x_in, stream, classifier, k_dim, k_nn, enrolled=enrolled))
     except NotImplementedError:
         t_cls = float("nan")
-    return {"Tiền xử lý": t_pre, "LBP": t_lbp, "Chiếu PCA": t_pca, "Chiếu LDA": t_lda,
-            f"Phân lớp ({stream})": t_cls}
+    out[f"Phân lớp ({stream})"] = t_cls
+    return out
 
 
 def confidence(res):
@@ -110,9 +118,14 @@ def confidence(res):
 def holdout_report(bank, stream, k_dim=None, k_nn=1):
     """Đánh giá k-NN của src trên 80 ảnh giữ lại: accuracy, P/R/F1 macro, ma trận nhầm lẫn,
     P/R/F1 từng người, các cặp hay nhầm, thời gian mỗi ảnh."""
-    t0 = time.perf_counter()
     G = sv.gallery_features(bank, stream, k_dim)
-    Q = sv.extract(bank, stream, bank.images_test, k_dim)
+    t0 = time.perf_counter()
+    if stream == sv.FACENET:
+        # Bỏ bộ đệm embedding để ms/ảnh là thời gian chạy mạng thật (bộ đệm làm số gần 0, sai lệch).
+        from src.facenet import FaceNet
+        Q = FaceNet(use_cache=False).fit().transform(sv.stream_images(bank, stream))
+    else:
+        Q = sv.extract(bank, stream, sv.stream_images(bank, stream), k_dim)
     t_feat = (time.perf_counter() - t0) * 1000 / len(Q)
     t0 = time.perf_counter()
     pred = KNN(k=k_nn, metric=sv.default_metric(stream)).fit(G, bank.y_train).predict(Q)
@@ -138,7 +151,7 @@ def holdout_report(bank, stream, k_dim=None, k_nn=1):
 
 
 def compare_streams(bank, dims, k_nn=1):
-    """Bảng so sánh 4 luồng: số chiều, accuracy, P/R/F1, thời gian, độ tách người quen/lạ (d')."""
+    """Bảng so sánh các luồng (4 luồng, thêm FaceNet nếu đã cài): số chiều, accuracy, P/R/F1, thời gian, độ tách người quen/lạ (d')."""
     rows = []
     for s in sv.STREAMS:
         k = dims.get(s)
@@ -163,7 +176,7 @@ def genuine_impostor(bank, stream, k_dim=None):
     (từ chối nhầm). EER = giá trị tại đó FAR = FRR.
     """
     G = sv.gallery_features(bank, stream, k_dim)
-    Q = sv.extract(bank, stream, bank.images_test, k_dim)
+    Q = sv.extract(bank, stream, sv.stream_images(bank, stream), k_dim)
     finder = KNN(k=len(G), metric=sv.default_metric(stream)).fit(G, bank.y_train)
     D, idx = finder.kneighbors(Q)                      # khoảng cách tới MỌI ảnh gallery (đã sắp)
     full = np.empty_like(D)
