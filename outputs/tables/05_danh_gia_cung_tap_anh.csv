@@ -1,7 +1,0 @@
-dac_trung,thuat_toan,so_anh,n_clusters,silhouette,rand_index,adjusted_rand_index,purity
-PCA-50,K-Means,252,31,0.3124,0.9787,0.6543,0.75
-PCA-50,DBSCAN,252,53,0.4257,0.9883,0.7326,0.9683
-PCA-50,Ward,252,36,0.3787,0.9888,0.7922,0.877
-LBP-uniform,K-Means,240,29,0.1534,0.9747,0.6319,0.7375
-LBP-uniform,DBSCAN,240,44,0.2285,0.9943,0.8863,1.0
-LBP-uniform,Ward,240,31,0.1864,0.987,0.7862,0.8708

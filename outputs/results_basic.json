@@ -35,10 +35,10 @@
     "features": "PCA(50)",
     "method": "K-Means",
     "n_clusters": 40,
-    "silhouette": 0.21656248552927693,
+    "silhouette": 0.21656248552927695,
     "rand_index": 0.9754511278195489,
     "adjusted_rand_index": 0.5208939003602302,
     "purity": 0.6725,
-    "inertia": 52955.34192589047
+    "inertia": 52955.34192589044
   }
 }

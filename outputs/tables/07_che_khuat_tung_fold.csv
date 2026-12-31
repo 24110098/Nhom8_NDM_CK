@@ -1,0 +1,481 @@
+stream,classifier,equalize,fill,condition,fold,acc,f1
+LBP,k-NN,True,black,clean,0,1.0,1.0
+LBP,k-NN,True,black,random_10,0,0.975,0.9733333333333334
+LBP,k-NN,True,black,random_20,0,1.0,1.0
+LBP,k-NN,True,black,random_30,0,0.9375,0.9376190476190477
+LBP,k-NN,True,black,eyes,0,0.9875,0.9866666666666667
+LBP,k-NN,True,black,lower,0,0.8625,0.848452380952381
+PCA,k-NN,True,black,clean,0,0.95,0.9466666666666665
+PCA,k-NN,True,black,random_10,0,0.8125,0.800952380952381
+PCA,k-NN,True,black,random_20,0,0.575,0.5613492063492063
+PCA,k-NN,True,black,random_30,0,0.35,0.3168223443223443
+PCA,k-NN,True,black,eyes,0,0.7625,0.7355158730158731
+PCA,k-NN,True,black,lower,0,0.1,0.07705938697318007
+LDA,k-NN,True,black,clean,0,0.9625,0.96
+LDA,k-NN,True,black,random_10,0,0.7,0.6867857142857142
+LDA,k-NN,True,black,random_20,0,0.375,0.376475279106858
+LDA,k-NN,True,black,random_30,0,0.2625,0.20945596518177165
+LDA,k-NN,True,black,eyes,0,0.4875,0.4282539682539682
+LDA,k-NN,True,black,lower,0,0.1,0.058242481203007526
+LBP + PCA,k-NN,True,black,clean,0,0.9875,0.9866666666666667
+LBP + PCA,k-NN,True,black,random_10,0,0.95,0.9483333333333335
+LBP + PCA,k-NN,True,black,random_20,0,0.825,0.8151190476190475
+LBP + PCA,k-NN,True,black,random_30,0,0.5875,0.551547619047619
+LBP + PCA,k-NN,True,black,eyes,0,0.8625,0.8616666666666667
+LBP + PCA,k-NN,True,black,lower,0,0.2,0.12769697622638798
+LBP,SVM tuyến tính,True,black,clean,0,1.0,1.0
+LBP,SVM tuyến tính,True,black,random_10,0,0.6375,0.6358333333333333
+LBP,SVM tuyến tính,True,black,random_20,0,0.3625,0.3108593700985005
+LBP,SVM tuyến tính,True,black,random_30,0,0.225,0.17796568627450982
+LBP,SVM tuyến tính,True,black,eyes,0,0.275,0.2375170068027211
+LBP,SVM tuyến tính,True,black,lower,0,0.0375,0.017901234567901235
+PCA,SVM tuyến tính,True,black,clean,0,0.9625,0.9516666666666665
+PCA,SVM tuyến tính,True,black,random_10,0,0.65,0.6422619047619047
+PCA,SVM tuyến tính,True,black,random_20,0,0.325,0.2897438672438672
+PCA,SVM tuyến tính,True,black,random_30,0,0.25,0.2246673669467787
+PCA,SVM tuyến tính,True,black,eyes,0,0.2625,0.24692307692307694
+PCA,SVM tuyến tính,True,black,lower,0,0.05,0.020507246376811592
+LDA,SVM tuyến tính,True,black,clean,0,0.9625,0.9608333333333334
+LDA,SVM tuyến tính,True,black,random_10,0,0.6875,0.6651190476190475
+LDA,SVM tuyến tính,True,black,random_20,0,0.4,0.3790018315018314
+LDA,SVM tuyến tính,True,black,random_30,0,0.3625,0.2919877344877345
+LDA,SVM tuyến tính,True,black,eyes,0,0.425,0.3735207336523126
+LDA,SVM tuyến tính,True,black,lower,0,0.1625,0.11696428571428572
+LBP + PCA,SVM tuyến tính,True,black,clean,0,1.0,1.0
+LBP + PCA,SVM tuyến tính,True,black,random_10,0,0.2125,0.14822362278244633
+LBP + PCA,SVM tuyến tính,True,black,random_20,0,0.1375,0.07658586511527689
+LBP + PCA,SVM tuyến tính,True,black,random_30,0,0.075,0.03678571428571429
+LBP + PCA,SVM tuyến tính,True,black,eyes,0,0.1125,0.0781159420289855
+LBP + PCA,SVM tuyến tính,True,black,lower,0,0.05,0.011351351351351352
+LBP,k-NN,False,black,clean,0,1.0,1.0
+LBP,k-NN,False,black,random_10,0,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_20,0,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_30,0,0.95,0.9483333333333335
+LBP,k-NN,False,black,eyes,0,0.9875,0.9866666666666667
+LBP,k-NN,False,black,lower,0,0.8375,0.8058333333333334
+PCA,k-NN,False,black,clean,0,0.9875,0.9866666666666667
+PCA,k-NN,False,black,random_10,0,0.7125,0.7167857142857142
+PCA,k-NN,False,black,random_20,0,0.2375,0.166984681984682
+PCA,k-NN,False,black,random_30,0,0.15,0.06007992007992009
+PCA,k-NN,False,black,eyes,0,0.325,0.2699242424242424
+PCA,k-NN,False,black,lower,0,0.1125,0.053501694665487765
+LDA,k-NN,False,black,clean,0,0.9875,0.9866666666666667
+LDA,k-NN,False,black,random_10,0,0.6125,0.6085317460317461
+LDA,k-NN,False,black,random_20,0,0.2625,0.19988636363636364
+LDA,k-NN,False,black,random_30,0,0.1625,0.10632104454685101
+LDA,k-NN,False,black,eyes,0,0.2,0.1500793650793651
+LDA,k-NN,False,black,lower,0,0.0625,0.03516139657444005
+LBP + PCA,k-NN,False,black,clean,0,0.9875,0.9866666666666667
+LBP + PCA,k-NN,False,black,random_10,0,0.9625,0.96
+LBP + PCA,k-NN,False,black,random_20,0,0.8125,0.8033333333333333
+LBP + PCA,k-NN,False,black,random_30,0,0.5875,0.5641666666666667
+LBP + PCA,k-NN,False,black,eyes,0,0.8875,0.8858333333333333
+LBP + PCA,k-NN,False,black,lower,0,0.1125,0.09805555555555556
+LBP,SVM tuyến tính,False,black,clean,0,1.0,1.0
+LBP,SVM tuyến tính,False,black,random_10,0,0.6875,0.6845833333333333
+LBP,SVM tuyến tính,False,black,random_20,0,0.3,0.2736675824175824
+LBP,SVM tuyến tính,False,black,random_30,0,0.1625,0.1303030303030303
+LBP,SVM tuyến tính,False,black,eyes,0,0.125,0.10968468468468466
+LBP,SVM tuyến tính,False,black,lower,0,0.0875,0.0555365296803653
+PCA,SVM tuyến tính,False,black,clean,0,0.975,0.9650000000000001
+PCA,SVM tuyến tính,False,black,random_10,0,0.525,0.5258333333333333
+PCA,SVM tuyến tính,False,black,random_20,0,0.25,0.22996031746031745
+PCA,SVM tuyến tính,False,black,random_30,0,0.225,0.18246105283605285
+PCA,SVM tuyến tính,False,black,eyes,0,0.1375,0.10487179487179485
+PCA,SVM tuyến tính,False,black,lower,0,0.075,0.010532407407407407
+LDA,SVM tuyến tính,False,black,clean,0,0.9875,0.9866666666666667
+LDA,SVM tuyến tính,False,black,random_10,0,0.5,0.4998611111111111
+LDA,SVM tuyến tính,False,black,random_20,0,0.2625,0.24124999999999996
+LDA,SVM tuyến tính,False,black,random_30,0,0.2125,0.1609674922600619
+LDA,SVM tuyến tính,False,black,eyes,0,0.3375,0.2610930735930736
+LDA,SVM tuyến tính,False,black,lower,0,0.1125,0.06784722222222221
+LBP + PCA,SVM tuyến tính,False,black,clean,0,1.0,1.0
+LBP + PCA,SVM tuyến tính,False,black,random_10,0,0.175,0.16533605283605285
+LBP + PCA,SVM tuyến tính,False,black,random_20,0,0.075,0.05190476190476191
+LBP + PCA,SVM tuyến tính,False,black,random_30,0,0.0875,0.05010606060606061
+LBP + PCA,SVM tuyến tính,False,black,eyes,0,0.1125,0.07736083165660632
+LBP + PCA,SVM tuyến tính,False,black,lower,0,0.025,0.0012195121951219514
+LBP,k-NN,True,black,clean,1,1.0,1.0
+LBP,k-NN,True,black,random_10,1,1.0,1.0
+LBP,k-NN,True,black,random_20,1,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_30,1,0.8375,0.8346428571428571
+LBP,k-NN,True,black,eyes,1,1.0,1.0
+LBP,k-NN,True,black,lower,1,0.8625,0.8530952380952381
+PCA,k-NN,True,black,clean,1,0.9625,0.96
+PCA,k-NN,True,black,random_10,1,0.85,0.8433333333333334
+PCA,k-NN,True,black,random_20,1,0.5375,0.5014880952380952
+PCA,k-NN,True,black,random_30,1,0.275,0.21575396825396825
+PCA,k-NN,True,black,eyes,1,0.75,0.718495670995671
+PCA,k-NN,True,black,lower,1,0.0875,0.043122188905547226
+LDA,k-NN,True,black,clean,1,0.95,0.9466666666666667
+LDA,k-NN,True,black,random_10,1,0.7875,0.773452380952381
+LDA,k-NN,True,black,random_20,1,0.4375,0.4304960317460317
+LDA,k-NN,True,black,random_30,1,0.275,0.22691849816849818
+LDA,k-NN,True,black,eyes,1,0.6,0.5354061624649861
+LDA,k-NN,True,black,lower,1,0.1375,0.06007326007326008
+LBP + PCA,k-NN,True,black,clean,1,0.975,0.975
+LBP + PCA,k-NN,True,black,random_10,1,0.9625,0.96
+LBP + PCA,k-NN,True,black,random_20,1,0.725,0.7290151515151514
+LBP + PCA,k-NN,True,black,random_30,1,0.525,0.49536037491919843
+LBP + PCA,k-NN,True,black,eyes,1,0.8,0.8033333333333333
+LBP + PCA,k-NN,True,black,lower,1,0.2375,0.15931850012732368
+LBP,SVM tuyến tính,True,black,clean,1,1.0,1.0
+LBP,SVM tuyến tính,True,black,random_10,1,0.6875,0.6977777777777778
+LBP,SVM tuyến tính,True,black,random_20,1,0.25,0.21093434343434345
+LBP,SVM tuyến tính,True,black,random_30,1,0.1375,0.12691666666666665
+LBP,SVM tuyến tính,True,black,eyes,1,0.1,0.088
+LBP,SVM tuyến tính,True,black,lower,1,0.025,0.0012195121951219514
+PCA,SVM tuyến tính,True,black,clean,1,0.925,0.905
+PCA,SVM tuyến tính,True,black,random_10,1,0.675,0.6252380952380953
+PCA,SVM tuyến tính,True,black,random_20,1,0.375,0.3177777777777777
+PCA,SVM tuyến tính,True,black,random_30,1,0.2375,0.20061688311688314
+PCA,SVM tuyến tính,True,black,eyes,1,0.35,0.29705128205128206
+PCA,SVM tuyến tính,True,black,lower,1,0.0625,0.04294871794871795
+LDA,SVM tuyến tính,True,black,clean,1,0.925,0.9133333333333333
+LDA,SVM tuyến tính,True,black,random_10,1,0.775,0.7458333333333333
+LDA,SVM tuyến tính,True,black,random_20,1,0.5375,0.5083333333333332
+LDA,SVM tuyến tính,True,black,random_30,1,0.3375,0.31227822901735947
+LDA,SVM tuyến tính,True,black,eyes,1,0.3625,0.3092195767195767
+LDA,SVM tuyến tính,True,black,lower,1,0.2375,0.1845238095238095
+LBP + PCA,SVM tuyến tính,True,black,clean,1,1.0,1.0
+LBP + PCA,SVM tuyến tính,True,black,random_10,1,0.9,0.8966666666666665
+LBP + PCA,SVM tuyến tính,True,black,random_20,1,0.7125,0.701978021978022
+LBP + PCA,SVM tuyến tính,True,black,random_30,1,0.5,0.46662087912087913
+LBP + PCA,SVM tuyến tính,True,black,eyes,1,0.7625,0.7203968253968254
+LBP + PCA,SVM tuyến tính,True,black,lower,1,0.2625,0.2399390243902439
+LBP,k-NN,False,black,clean,1,1.0,1.0
+LBP,k-NN,False,black,random_10,1,1.0,1.0
+LBP,k-NN,False,black,random_20,1,1.0,1.0
+LBP,k-NN,False,black,random_30,1,0.85,0.8391666666666666
+LBP,k-NN,False,black,eyes,1,1.0,1.0
+LBP,k-NN,False,black,lower,1,0.825,0.8142857142857143
+PCA,k-NN,False,black,clean,1,0.95,0.9400000000000001
+PCA,k-NN,False,black,random_10,1,0.65,0.6197222222222222
+PCA,k-NN,False,black,random_20,1,0.2875,0.23909090909090908
+PCA,k-NN,False,black,random_30,1,0.075,0.03683712121212121
+PCA,k-NN,False,black,eyes,1,0.3,0.2581939799331104
+PCA,k-NN,False,black,lower,1,0.075,0.025218792579394196
+LDA,k-NN,False,black,clean,1,0.975,0.9666666666666666
+LDA,k-NN,False,black,random_10,1,0.6125,0.5796825396825397
+LDA,k-NN,False,black,random_20,1,0.25,0.17181277056277056
+LDA,k-NN,False,black,random_30,1,0.175,0.10503227766385662
+LDA,k-NN,False,black,eyes,1,0.3,0.24444300797241975
+LDA,k-NN,False,black,lower,1,0.125,0.059310462536268996
+LBP + PCA,k-NN,False,black,clean,1,0.975,0.975
+LBP + PCA,k-NN,False,black,random_10,1,0.9625,0.96
+LBP + PCA,k-NN,False,black,random_20,1,0.75,0.739090909090909
+LBP + PCA,k-NN,False,black,random_30,1,0.5,0.4825923096511332
+LBP + PCA,k-NN,False,black,eyes,1,0.8875,0.8776190476190475
+LBP + PCA,k-NN,False,black,lower,1,0.1375,0.11588235294117646
+LBP,SVM tuyến tính,False,black,clean,1,1.0,1.0
+LBP,SVM tuyến tính,False,black,random_10,1,0.6125,0.5849206349206348
+LBP,SVM tuyến tính,False,black,random_20,1,0.2875,0.22510442773600667
+LBP,SVM tuyến tính,False,black,random_30,1,0.1125,0.07698340874811463
+LBP,SVM tuyến tính,False,black,eyes,1,0.2,0.17470238095238094
+LBP,SVM tuyến tính,False,black,lower,1,0.1,0.08232224396607958
+PCA,SVM tuyến tính,False,black,clean,1,0.95,0.9400000000000001
+PCA,SVM tuyến tính,False,black,random_10,1,0.5,0.4614285714285714
+PCA,SVM tuyến tính,False,black,random_20,1,0.275,0.19758297258297258
+PCA,SVM tuyến tính,False,black,random_30,1,0.15,0.1071334999517048
+PCA,SVM tuyến tính,False,black,eyes,1,0.2875,0.19326224429165606
+PCA,SVM tuyến tính,False,black,lower,1,0.0875,0.03864468864468864
+LDA,SVM tuyến tính,False,black,clean,1,0.975,0.9666666666666666
+LDA,SVM tuyến tính,False,black,random_10,1,0.625,0.5966666666666667
+LDA,SVM tuyến tính,False,black,random_20,1,0.4,0.35824786324786323
+LDA,SVM tuyến tính,False,black,random_30,1,0.225,0.14137426900584796
+LDA,SVM tuyến tính,False,black,eyes,1,0.2375,0.17727272727272725
+LDA,SVM tuyến tính,False,black,lower,1,0.3,0.21887177093059446
+LBP + PCA,SVM tuyến tính,False,black,clean,1,1.0,1.0
+LBP + PCA,SVM tuyến tính,False,black,random_10,1,0.9,0.8883333333333333
+LBP + PCA,SVM tuyến tính,False,black,random_20,1,0.775,0.7488690476190476
+LBP + PCA,SVM tuyến tính,False,black,random_30,1,0.55,0.518483460983461
+LBP + PCA,SVM tuyến tính,False,black,eyes,1,0.8625,0.8417857142857142
+LBP + PCA,SVM tuyến tính,False,black,lower,1,0.25,0.1967410126105778
+LBP,k-NN,True,black,clean,2,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_10,2,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_20,2,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_30,2,0.95,0.9400000000000001
+LBP,k-NN,True,black,eyes,2,0.9875,0.9866666666666667
+LBP,k-NN,True,black,lower,2,0.9625,0.9616666666666666
+PCA,k-NN,True,black,clean,2,0.975,0.9650000000000001
+PCA,k-NN,True,black,random_10,2,0.7875,0.7416666666666666
+PCA,k-NN,True,black,random_20,2,0.475,0.4141666666666667
+PCA,k-NN,True,black,random_30,2,0.2125,0.1573580586080586
+PCA,k-NN,True,black,eyes,2,0.5375,0.46039682539682547
+PCA,k-NN,True,black,lower,2,0.1,0.06815476190476191
+LDA,k-NN,True,black,clean,2,0.975,0.9733333333333334
+LDA,k-NN,True,black,random_10,2,0.675,0.6515079365079365
+LDA,k-NN,True,black,random_20,2,0.45,0.4171428571428571
+LDA,k-NN,True,black,random_30,2,0.1625,0.12309523809523808
+LDA,k-NN,True,black,eyes,2,0.425,0.36778406234288585
+LDA,k-NN,True,black,lower,2,0.075,0.033525641025641026
+LBP + PCA,k-NN,True,black,clean,2,0.975,0.9733333333333333
+LBP + PCA,k-NN,True,black,random_10,2,0.65,0.6219444444444443
+LBP + PCA,k-NN,True,black,random_20,2,0.375,0.34964646464646465
+LBP + PCA,k-NN,True,black,random_30,2,0.2125,0.14429723502304148
+LBP + PCA,k-NN,True,black,eyes,2,0.3875,0.40982558139534875
+LBP + PCA,k-NN,True,black,lower,2,0.1625,0.0709278266536331
+LBP,SVM tuyến tính,True,black,clean,2,0.9875,0.9866666666666667
+LBP,SVM tuyến tính,True,black,random_10,2,0.9,0.89
+LBP,SVM tuyến tính,True,black,random_20,2,0.6375,0.6391239316239317
+LBP,SVM tuyến tính,True,black,random_30,2,0.275,0.2343688489516474
+LBP,SVM tuyến tính,True,black,eyes,2,0.4625,0.4854609929078014
+LBP,SVM tuyến tính,True,black,lower,2,0.3375,0.29717391304347823
+PCA,SVM tuyến tính,True,black,clean,2,0.95,0.9483333333333335
+PCA,SVM tuyến tính,True,black,random_10,2,0.775,0.7484523809523809
+PCA,SVM tuyến tính,True,black,random_20,2,0.525,0.50754329004329
+PCA,SVM tuyến tính,True,black,random_30,2,0.3875,0.33833333333333326
+PCA,SVM tuyến tính,True,black,eyes,2,0.4625,0.4162155388471177
+PCA,SVM tuyến tính,True,black,lower,2,0.175,0.14692615813305468
+LDA,SVM tuyến tính,True,black,clean,2,0.95,0.9483333333333335
+LDA,SVM tuyến tính,True,black,random_10,2,0.7,0.703888888888889
+LDA,SVM tuyến tính,True,black,random_20,2,0.4625,0.4593391330891331
+LDA,SVM tuyến tính,True,black,random_30,2,0.3375,0.2878434970826275
+LDA,SVM tuyến tính,True,black,eyes,2,0.475,0.4160851648351648
+LDA,SVM tuyến tính,True,black,lower,2,0.1875,0.1459848484848485
+LBP + PCA,SVM tuyến tính,True,black,clean,2,1.0,1.0
+LBP + PCA,SVM tuyến tính,True,black,random_10,2,0.1875,0.1708199643493761
+LBP + PCA,SVM tuyến tính,True,black,random_20,2,0.05,0.025555555555555554
+LBP + PCA,SVM tuyến tính,True,black,random_30,2,0.1,0.03227931488801054
+LBP + PCA,SVM tuyến tính,True,black,eyes,2,0.2,0.17484848484848486
+LBP + PCA,SVM tuyến tính,True,black,lower,2,0.025,0.0012195121951219514
+LBP,k-NN,False,black,clean,2,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_10,2,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_20,2,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_30,2,0.95,0.9400000000000001
+LBP,k-NN,False,black,eyes,2,0.975,0.9666666666666666
+LBP,k-NN,False,black,lower,2,0.9625,0.9616666666666666
+PCA,k-NN,False,black,clean,2,1.0,1.0
+PCA,k-NN,False,black,random_10,2,0.6,0.5677380952380953
+PCA,k-NN,False,black,random_20,2,0.2,0.16020833333333334
+PCA,k-NN,False,black,random_30,2,0.1,0.05955357142857143
+PCA,k-NN,False,black,eyes,2,0.275,0.21591791979949876
+PCA,k-NN,False,black,lower,2,0.0625,0.010787037037037036
+LDA,k-NN,False,black,clean,2,0.9875,0.9866666666666667
+LDA,k-NN,False,black,random_10,2,0.575,0.5467857142857142
+LDA,k-NN,False,black,random_20,2,0.2625,0.23680555555555555
+LDA,k-NN,False,black,random_30,2,0.075,0.031339285714285715
+LDA,k-NN,False,black,eyes,2,0.2,0.12291666666666665
+LDA,k-NN,False,black,lower,2,0.05,0.01589861751152074
+LBP + PCA,k-NN,False,black,clean,2,0.975,0.9733333333333333
+LBP + PCA,k-NN,False,black,random_10,2,0.6875,0.6649242424242423
+LBP + PCA,k-NN,False,black,random_20,2,0.425,0.3997985347985348
+LBP + PCA,k-NN,False,black,random_30,2,0.225,0.18250466853408026
+LBP + PCA,k-NN,False,black,eyes,2,0.4875,0.4547655122655122
+LBP + PCA,k-NN,False,black,lower,2,0.0625,0.016968727789623314
+LBP,SVM tuyến tính,False,black,clean,2,0.9875,0.9866666666666667
+LBP,SVM tuyến tính,False,black,random_10,2,0.9,0.8883333333333333
+LBP,SVM tuyến tính,False,black,random_20,2,0.675,0.65254329004329
+LBP,SVM tuyến tính,False,black,random_30,2,0.325,0.3001190476190476
+LBP,SVM tuyến tính,False,black,eyes,2,0.7625,0.7630555555555555
+LBP,SVM tuyến tính,False,black,lower,2,0.4125,0.3524414927261227
+PCA,SVM tuyến tính,False,black,clean,2,0.975,0.9733333333333334
+PCA,SVM tuyến tính,False,black,random_10,2,0.6,0.5974242424242424
+PCA,SVM tuyến tính,False,black,random_20,2,0.3375,0.2976406926406926
+PCA,SVM tuyến tính,False,black,random_30,2,0.2125,0.20999436936936938
+PCA,SVM tuyến tính,False,black,eyes,2,0.225,0.17370748299319727
+PCA,SVM tuyến tính,False,black,lower,2,0.2,0.16902572523262177
+LDA,SVM tuyến tính,False,black,clean,2,0.9625,0.96
+LDA,SVM tuyến tính,False,black,random_10,2,0.6125,0.6236111111111111
+LDA,SVM tuyến tính,False,black,random_20,2,0.35,0.30520021645021644
+LDA,SVM tuyến tính,False,black,random_30,2,0.175,0.1361813186813187
+LDA,SVM tuyến tính,False,black,eyes,2,0.25,0.1696096009253904
+LDA,SVM tuyến tính,False,black,lower,2,0.25,0.1988643483709273
+LBP + PCA,SVM tuyến tính,False,black,clean,2,1.0,1.0
+LBP + PCA,SVM tuyến tính,False,black,random_10,2,0.225,0.18849567099567102
+LBP + PCA,SVM tuyến tính,False,black,random_20,2,0.125,0.08140844721727074
+LBP + PCA,SVM tuyến tính,False,black,random_30,2,0.05,0.014141414141414144
+LBP + PCA,SVM tuyến tính,False,black,eyes,2,0.1875,0.1506648308418568
+LBP + PCA,SVM tuyến tính,False,black,lower,2,0.0375,0.017901234567901235
+LBP,k-NN,True,black,clean,3,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_10,3,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_20,3,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_30,3,0.9625,0.9616666666666667
+LBP,k-NN,True,black,eyes,3,0.9875,0.9866666666666667
+LBP,k-NN,True,black,lower,3,0.9375,0.9266666666666665
+PCA,k-NN,True,black,clean,3,0.975,0.9733333333333334
+PCA,k-NN,True,black,random_10,3,0.8625,0.86
+PCA,k-NN,True,black,random_20,3,0.55,0.509047619047619
+PCA,k-NN,True,black,random_30,3,0.3375,0.3111570782159017
+PCA,k-NN,True,black,eyes,3,0.8375,0.8076190476190476
+PCA,k-NN,True,black,lower,3,0.1125,0.07036904761904762
+LDA,k-NN,True,black,clean,3,0.9875,0.9866666666666667
+LDA,k-NN,True,black,random_10,3,0.8625,0.8566666666666667
+LDA,k-NN,True,black,random_20,3,0.45,0.42011655011655014
+LDA,k-NN,True,black,random_30,3,0.25,0.21602272727272726
+LDA,k-NN,True,black,eyes,3,0.6375,0.5764285714285714
+LDA,k-NN,True,black,lower,3,0.125,0.07871553884711778
+LBP + PCA,k-NN,True,black,clean,3,0.95,0.9483333333333333
+LBP + PCA,k-NN,True,black,random_10,3,0.9,0.8925000000000001
+LBP + PCA,k-NN,True,black,random_20,3,0.8125,0.8225
+LBP + PCA,k-NN,True,black,random_30,3,0.45,0.4166504329004329
+LBP + PCA,k-NN,True,black,eyes,3,0.85,0.8650432900432901
+LBP + PCA,k-NN,True,black,lower,3,0.1625,0.10725579975579976
+LBP,SVM tuyến tính,True,black,clean,3,0.9875,0.9866666666666667
+LBP,SVM tuyến tính,True,black,random_10,3,0.9625,0.9516666666666665
+LBP,SVM tuyến tính,True,black,random_20,3,0.875,0.8707575757575757
+LBP,SVM tuyến tính,True,black,random_30,3,0.625,0.6384482758620689
+LBP,SVM tuyến tính,True,black,eyes,3,0.925,0.9125
+LBP,SVM tuyến tính,True,black,lower,3,0.425,0.39315891472868214
+PCA,SVM tuyến tính,True,black,clean,3,1.0,1.0
+PCA,SVM tuyến tính,True,black,random_10,3,0.875,0.8533333333333332
+PCA,SVM tuyến tính,True,black,random_20,3,0.5375,0.5273809523809524
+PCA,SVM tuyến tính,True,black,random_30,3,0.35,0.31359649122807015
+PCA,SVM tuyến tính,True,black,eyes,3,0.425,0.3628968253968254
+PCA,SVM tuyến tính,True,black,lower,3,0.1125,0.09303652968036528
+LDA,SVM tuyến tính,True,black,clean,3,0.9875,0.9866666666666667
+LDA,SVM tuyến tính,True,black,random_10,3,0.9,0.8983333333333332
+LDA,SVM tuyến tính,True,black,random_20,3,0.6625,0.6376623376623376
+LDA,SVM tuyến tính,True,black,random_30,3,0.55,0.5281385281385281
+LDA,SVM tuyến tính,True,black,eyes,3,0.4375,0.4455555555555556
+LDA,SVM tuyến tính,True,black,lower,3,0.1875,0.14938502673796789
+LBP + PCA,SVM tuyến tính,True,black,clean,3,1.0,1.0
+LBP + PCA,SVM tuyến tính,True,black,random_10,3,0.4625,0.4442530568846358
+LBP + PCA,SVM tuyến tính,True,black,random_20,3,0.1375,0.11610046457607433
+LBP + PCA,SVM tuyến tính,True,black,random_30,3,0.1,0.047962962962962964
+LBP + PCA,SVM tuyến tính,True,black,eyes,3,0.025,0.0012195121951219514
+LBP + PCA,SVM tuyến tính,True,black,lower,3,0.1125,0.06067821067821068
+LBP,k-NN,False,black,clean,3,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_10,3,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_20,3,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_30,3,0.9625,0.96
+LBP,k-NN,False,black,eyes,3,0.9875,0.9866666666666667
+LBP,k-NN,False,black,lower,3,0.9375,0.9266666666666665
+PCA,k-NN,False,black,clean,3,0.975,0.9733333333333334
+PCA,k-NN,False,black,random_10,3,0.7,0.6725992063492063
+PCA,k-NN,False,black,random_20,3,0.25,0.18749999999999997
+PCA,k-NN,False,black,random_30,3,0.1625,0.09539072039072038
+PCA,k-NN,False,black,eyes,3,0.3,0.25426767676767675
+PCA,k-NN,False,black,lower,3,0.1125,0.06666249895807286
+LDA,k-NN,False,black,clean,3,1.0,1.0
+LDA,k-NN,False,black,random_10,3,0.6875,0.6694780219780221
+LDA,k-NN,False,black,random_20,3,0.35,0.28362044817927173
+LDA,k-NN,False,black,random_30,3,0.2125,0.14155404536983485
+LDA,k-NN,False,black,eyes,3,0.275,0.2061125116713352
+LDA,k-NN,False,black,lower,3,0.0875,0.03322072072072072
+LBP + PCA,k-NN,False,black,clean,3,0.9625,0.9616666666666667
+LBP + PCA,k-NN,False,black,random_10,3,0.9375,0.9349999999999999
+LBP + PCA,k-NN,False,black,random_20,3,0.825,0.8233333333333335
+LBP + PCA,k-NN,False,black,random_30,3,0.4125,0.3821843434343434
+LBP + PCA,k-NN,False,black,eyes,3,0.9125,0.910952380952381
+LBP + PCA,k-NN,False,black,lower,3,0.1,0.0690079365079365
+LBP,SVM tuyến tính,False,black,clean,3,0.9875,0.9866666666666667
+LBP,SVM tuyến tính,False,black,random_10,3,0.9625,0.9516666666666665
+LBP,SVM tuyến tính,False,black,random_20,3,0.875,0.8690909090909091
+LBP,SVM tuyến tính,False,black,random_30,3,0.6375,0.6527380952380952
+LBP,SVM tuyến tính,False,black,eyes,3,0.9375,0.9324999999999999
+LBP,SVM tuyến tính,False,black,lower,3,0.5,0.45133556057469093
+PCA,SVM tuyến tính,False,black,clean,3,1.0,1.0
+PCA,SVM tuyến tính,False,black,random_10,3,0.6375,0.61875
+PCA,SVM tuyến tính,False,black,random_20,3,0.275,0.2394047619047619
+PCA,SVM tuyến tính,False,black,random_30,3,0.1875,0.11850198412698412
+PCA,SVM tuyến tính,False,black,eyes,3,0.2625,0.2533060109289617
+PCA,SVM tuyến tính,False,black,lower,3,0.1375,0.12228260869565215
+LDA,SVM tuyến tính,False,black,clean,3,0.9875,0.9866666666666667
+LDA,SVM tuyến tính,False,black,random_10,3,0.6,0.6089285714285714
+LDA,SVM tuyến tính,False,black,random_20,3,0.3625,0.3224242424242424
+LDA,SVM tuyến tính,False,black,random_30,3,0.3125,0.25629901960784307
+LDA,SVM tuyến tính,False,black,eyes,3,0.35,0.32653138528138526
+LDA,SVM tuyến tính,False,black,lower,3,0.2625,0.19904761904761906
+LBP + PCA,SVM tuyến tính,False,black,clean,3,0.9875,0.9866666666666667
+LBP + PCA,SVM tuyến tính,False,black,random_10,3,0.5625,0.5417478354978355
+LBP + PCA,SVM tuyến tính,False,black,random_20,3,0.2,0.18385290148448044
+LBP + PCA,SVM tuyến tính,False,black,random_30,3,0.1625,0.11754527091988391
+LBP + PCA,SVM tuyến tính,False,black,eyes,3,0.4375,0.42704081632653057
+LBP + PCA,SVM tuyến tính,False,black,lower,3,0.075,0.0462987012987013
+LBP,k-NN,True,black,clean,4,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_10,4,0.9875,0.9866666666666667
+LBP,k-NN,True,black,random_20,4,0.975,0.9733333333333334
+LBP,k-NN,True,black,random_30,4,0.9,0.8961111111111112
+LBP,k-NN,True,black,eyes,4,0.9875,0.9866666666666667
+LBP,k-NN,True,black,lower,4,0.8375,0.8135714285714286
+PCA,k-NN,True,black,clean,4,0.9375,0.9333333333333332
+PCA,k-NN,True,black,random_10,4,0.7625,0.7291666666666666
+PCA,k-NN,True,black,random_20,4,0.4625,0.41301587301587295
+PCA,k-NN,True,black,random_30,4,0.2875,0.22297109752992106
+PCA,k-NN,True,black,eyes,4,0.5875,0.5209523809523808
+PCA,k-NN,True,black,lower,4,0.1125,0.0811335403726708
+LDA,k-NN,True,black,clean,4,0.975,0.9733333333333334
+LDA,k-NN,True,black,random_10,4,0.775,0.7711111111111111
+LDA,k-NN,True,black,random_20,4,0.5625,0.4967857142857143
+LDA,k-NN,True,black,random_30,4,0.325,0.31511904761904763
+LDA,k-NN,True,black,eyes,4,0.55,0.4813982259570495
+LDA,k-NN,True,black,lower,4,0.125,0.08094827586206896
+LBP + PCA,k-NN,True,black,clean,4,0.9875,0.9866666666666667
+LBP + PCA,k-NN,True,black,random_10,4,0.825,0.8284523809523808
+LBP + PCA,k-NN,True,black,random_20,4,0.475,0.47239468864468864
+LBP + PCA,k-NN,True,black,random_30,4,0.225,0.19155695611577964
+LBP + PCA,k-NN,True,black,eyes,4,0.5375,0.49164682539682536
+LBP + PCA,k-NN,True,black,lower,4,0.1625,0.08546568627450982
+LBP,SVM tuyến tính,True,black,clean,4,1.0,1.0
+LBP,SVM tuyến tính,True,black,random_10,4,0.5875,0.5814285714285713
+LBP,SVM tuyến tính,True,black,random_20,4,0.3125,0.2921825396825397
+LBP,SVM tuyến tính,True,black,random_30,4,0.1375,0.09612878787878787
+LBP,SVM tuyến tính,True,black,eyes,4,0.025,0.0012195121951219514
+LBP,SVM tuyến tính,True,black,lower,4,0.125,0.11972222222222222
+PCA,SVM tuyến tính,True,black,clean,4,0.9375,0.9333333333333332
+PCA,SVM tuyến tính,True,black,random_10,4,0.65,0.6059523809523809
+PCA,SVM tuyến tính,True,black,random_20,4,0.4375,0.3937202380952381
+PCA,SVM tuyến tính,True,black,random_30,4,0.3,0.28230861244019134
+PCA,SVM tuyến tính,True,black,eyes,4,0.3875,0.37722222222222224
+PCA,SVM tuyến tính,True,black,lower,4,0.1125,0.10138888888888889
+LDA,SVM tuyến tính,True,black,clean,4,0.95,0.9400000000000001
+LDA,SVM tuyến tính,True,black,random_10,4,0.725,0.6874999999999999
+LDA,SVM tuyến tính,True,black,random_20,4,0.5375,0.5141269841269841
+LDA,SVM tuyến tính,True,black,random_30,4,0.4,0.35781135531135533
+LDA,SVM tuyến tính,True,black,eyes,4,0.4375,0.37745726495726495
+LDA,SVM tuyến tính,True,black,lower,4,0.2375,0.20372405372405372
+LBP + PCA,SVM tuyến tính,True,black,clean,4,0.9875,0.9866666666666667
+LBP + PCA,SVM tuyến tính,True,black,random_10,4,0.7,0.6945075757575757
+LBP + PCA,SVM tuyến tính,True,black,random_20,4,0.425,0.40781746031746036
+LBP + PCA,SVM tuyến tính,True,black,random_30,4,0.1,0.0678514654744163
+LBP + PCA,SVM tuyến tính,True,black,eyes,4,0.05,0.034583333333333334
+LBP + PCA,SVM tuyến tính,True,black,lower,4,0.0625,0.0305
+LBP,k-NN,False,black,clean,4,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_10,4,0.9875,0.9866666666666667
+LBP,k-NN,False,black,random_20,4,0.975,0.9733333333333334
+LBP,k-NN,False,black,random_30,4,0.9,0.8941666666666667
+LBP,k-NN,False,black,eyes,4,0.9875,0.9866666666666667
+LBP,k-NN,False,black,lower,4,0.8125,0.7937301587301586
+PCA,k-NN,False,black,clean,4,0.9625,0.96
+PCA,k-NN,False,black,random_10,4,0.6,0.5498809523809524
+PCA,k-NN,False,black,random_20,4,0.2125,0.14674963924963924
+PCA,k-NN,False,black,random_30,4,0.0875,0.03599206349206349
+PCA,k-NN,False,black,eyes,4,0.2375,0.18567681830839725
+PCA,k-NN,False,black,lower,4,0.05,0.0054480286738351254
+LDA,k-NN,False,black,clean,4,0.9875,0.9866666666666667
+LDA,k-NN,False,black,random_10,4,0.5875,0.5441666666666667
+LDA,k-NN,False,black,random_20,4,0.275,0.19237484737484736
+LDA,k-NN,False,black,random_30,4,0.15,0.09498251748251749
+LDA,k-NN,False,black,eyes,4,0.2875,0.2039033189033189
+LDA,k-NN,False,black,lower,4,0.025,0.0014705882352941178
+LBP + PCA,k-NN,False,black,clean,4,0.9875,0.9866666666666667
+LBP + PCA,k-NN,False,black,random_10,4,0.825,0.799404761904762
+LBP + PCA,k-NN,False,black,random_20,4,0.5,0.508611111111111
+LBP + PCA,k-NN,False,black,random_30,4,0.225,0.1842165242165242
+LBP + PCA,k-NN,False,black,eyes,4,0.6125,0.5569877344877344
+LBP + PCA,k-NN,False,black,lower,4,0.1,0.04013392857142858
+LBP,SVM tuyến tính,False,black,clean,4,0.9875,0.9866666666666667
+LBP,SVM tuyến tính,False,black,random_10,4,0.5625,0.5453174603174602
+LBP,SVM tuyến tính,False,black,random_20,4,0.275,0.2797222222222222
+LBP,SVM tuyến tính,False,black,random_30,4,0.1625,0.11165329768270946
+LBP,SVM tuyến tính,False,black,eyes,4,0.1125,0.0888655462184874
+LBP,SVM tuyến tính,False,black,lower,4,0.1125,0.06706349206349206
+PCA,SVM tuyến tính,False,black,clean,4,0.95,0.9483333333333333
+PCA,SVM tuyến tính,False,black,random_10,4,0.55,0.5057575757575757
+PCA,SVM tuyến tính,False,black,random_20,4,0.275,0.22301948051948056
+PCA,SVM tuyến tính,False,black,random_30,4,0.15,0.10632575757575757
+PCA,SVM tuyến tính,False,black,eyes,4,0.05,0.030448717948717945
+PCA,SVM tuyến tính,False,black,lower,4,0.05,0.009741784037558687
+LDA,SVM tuyến tính,False,black,clean,4,0.975,0.9733333333333334
+LDA,SVM tuyến tính,False,black,random_10,4,0.55,0.5167099567099568
+LDA,SVM tuyến tính,False,black,random_20,4,0.3125,0.27324786324786327
+LDA,SVM tuyến tính,False,black,random_30,4,0.2125,0.14867063492063493
+LDA,SVM tuyến tính,False,black,eyes,4,0.1375,0.10476190476190475
+LDA,SVM tuyến tính,False,black,lower,4,0.1,0.08353174603174603
+LBP + PCA,SVM tuyến tính,False,black,clean,4,0.9875,0.9866666666666667
+LBP + PCA,SVM tuyến tính,False,black,random_10,4,0.7375,0.7171266233766234
+LBP + PCA,SVM tuyến tính,False,black,random_20,4,0.4625,0.41891806722689073
+LBP + PCA,SVM tuyến tính,False,black,random_30,4,0.2125,0.16026315789473683
+LBP + PCA,SVM tuyến tính,False,black,eyes,4,0.5,0.47621794871794876
+LBP + PCA,SVM tuyến tính,False,black,lower,4,0.125,0.08015873015873017

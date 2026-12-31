@@ -1,0 +1,7 @@
+dac_trung,loai,so_anh,eps,kc_cung_nguoi,kc_khac_nguoi,gan_nhat_dung_nguoi
+PCA-50,lõi,201,0.1535,0.0512,0.3811,0.995
+PCA-50,biên,51,0.1535,0.1137,0.3826,1.0
+PCA-50,nhiễu,148,0.1535,0.1686,0.4205,0.9257
+LBP-uniform,lõi,200,0.8101,0.6564,0.963,1.0
+LBP-uniform,biên,43,0.8101,0.768,1.0023,1.0
+LBP-uniform,nhiễu,157,0.8101,0.8523,1.0756,0.9427

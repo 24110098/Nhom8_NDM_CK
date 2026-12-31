@@ -1,0 +1,6 @@
+fold,to_hop,tham_so,acc_validation,acc_test
+0,(iv) LBP+PCA + SVM,"lưới 3×3, 100 chiều, lr = 1",0.9938,1.0
+1,(iv) LBP+PCA + SVM,"lưới 7×7, 100 chiều, lr = 1",0.9906,1.0
+2,(i) LBP + SVM,"lưới 5×5, lr = 0.1",0.9938,0.9875
+3,(i) LBP + SVM,"lưới 7×7, lr = 0.1",1.0,0.9875
+4,(i) LBP + SVM,"lưới 3×3, lr = 0.01",0.9969,1.0
