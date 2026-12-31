@@ -2,8 +2,9 @@
 
 Chạy MỘT LẦN từ thư mục gốc dự án, trước khi mở app:
     python app/train_models.py
+Cần outputs/tables/04_sieu_tham_so.csv (notebook 04 tạo; đã có sẵn trong repo).
 Kết quả: models/bank.pkl (khoảng vài chục MB), models/facefind.pkl (bộ tìm khuôn mặt) và,
-nếu đã cài torch + facenet-pytorch, models/facenet_orl_pad.npz (embedding FaceNet, dùng chung với notebook 08).
+nếu đã cài torch + facenet-pytorch, models/facenet_orl_pad.npz (embedding FaceNet, dùng chung với notebook 09).
 """
 import sys
 from pathlib import Path
@@ -18,14 +19,18 @@ def main():
     if services.FACENET in services.STREAMS:
         print("Có torch + facenet-pytorch: tính thêm embedding FaceNet (luồng v), lưu models/facenet_orl_pad.npz")
     else:
-        print("Chưa cài torch / facenet-pytorch: app chạy với 4 luồng, không có FaceNet (xem README, mục Cách chạy)")
+        print("Chưa cài torch / facenet-pytorch: app chạy với 4 luồng, không có FaceNet (xem README, mục Cài đặt)")
     bank = services.build_bank()
     path = services.save_bank(bank)
     print(f"Gallery: {len(bank.y_train)} ảnh, ảnh giữ lại: {len(bank.y_test)} ảnh")
-    for stream in services.STREAMS:
-        acc, f1 = services.holdout_scores(bank, stream)
-        print(f"  {services.STREAM_NAMES[stream]:<28} {bank.gallery[stream].shape[1]:>5} chiều | "
-              f"1-NN trên ảnh giữ lại: accuracy = {acc:.4f}, F1 macro = {f1:.4f}")
+    print("Kết quả trên ảnh giữ lại, với siêu tham số validation đã chọn (notebook 04, fold 0):")
+    for clf in services.CLASSIFIERS:
+        tuned = services.tuned(bank, clf)
+        for stream in services.STREAMS:
+            p = services.default_params(tuned, stream)
+            acc, f1 = services.holdout_scores(tuned, stream, p["k_dim"], p["k"], clf)
+            print(f"  {services.STREAM_NAMES[stream]:<32} + {clf:<14} {p['text']:<32} "
+                  f"accuracy = {acc:.4f}, F1 macro = {f1:.4f}")
     print(f"Đã lưu {path} ({path.stat().st_size / 1e6:.1f} MB)")
     try:
         import facefind

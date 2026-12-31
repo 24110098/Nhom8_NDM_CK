@@ -5,6 +5,7 @@ Chạy từ thư mục gốc dự án:
 """
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,47 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import services as sv  # noqa: E402
+
+
+def check_tuned(bank):
+    """Phần nhận dạng dùng siêu tham số validation chọn: phải cho đúng kết quả của src trên fold 0, cả 8 tổ hợp."""
+    from src.classifiers import KNN, LinearSVM
+    from src.evaluation import LBPPCAStream, LBPStream, LDAStream, PCAStream
+    from src.model_selection import cross_validate_chosen, load_params
+
+    chosen = load_params(sv.PARAMS_PATH)
+    images, y = np.concatenate([bank.images_train, bank.images_test]), np.concatenate([bank.y_train, bank.y_test])
+    fold = [(np.arange(320), np.arange(320, 400))]
+    streams = {"LBP": LBPStream, "PCA": PCAStream, "LDA": LDAStream, "LBP + PCA": LBPPCAStream}
+    for clf, clf_cls in (("k-NN", KNN), ("SVM tuyến tính", LinearSVM)):
+        t = sv.tuned(bank, clf)
+        for s, stream_cls in streams.items():
+            c, p = chosen[sv.PARAM_STREAMS[s], sv.PARAM_CLASSIFIERS[clf]][0], sv.default_params(t, s)
+            acc, f1 = sv.holdout_scores(t, s, p["k_dim"], p["k"], clf)
+            ref = cross_validate_chosen(stream_cls, clf_cls, [c], images, y, fold)
+            assert np.isclose(acc, ref["accuracy_mean"]) and np.isclose(f1, ref["f1_macro_mean"]), (s, clf, acc, ref)
+            if clf != "k-NN":
+                assert list(sv._SVM_CACHE.values())[-1].lr == c["clf"]["lr"]
+            print(f"[PASS] {s:<10} + {clf:<14} khớp src: {p['text']}, accuracy = {acc:.4f}")
+
+    # Bank gốc (phân cụm, trực quan hoá) giữ cấu hình cố định; FaceNet không có gì để chọn.
+    assert bank.grid == (7, 7) and sv.lbp_grid(bank, "LBP + PCA") == (7, 7) and bank.fisher.n_pca == 150
+    p = sv.default_params(sv.tuned(bank, "k-NN"), "FaceNet")
+    assert (p["k_dim"], p["k"], p["lr"]) == (None, 1, 0.1)
+
+    # bank.pkl do bản app cũ tạo (chưa có `tuned`) phải được huấn luyện lại thay vì làm app lỗi.
+    build = sv.build_bank
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "bank.pkl"
+        old = replace(bank)
+        del old.tuned, old.params
+        sv.save_bank(old, path)
+        try:
+            sv.build_bank = lambda: bank
+            assert sv.load_or_build(path) is bank and set(sv.load_bank(path).tuned) == set(sv.CLASSIFIERS)
+        finally:
+            sv.build_bank = build
+    print("[PASS] bank.pkl của bản app cũ được huấn luyện lại")
 
 
 def main():
@@ -72,6 +114,8 @@ def main():
     assert len(np.unique(out["labels"])) == 40 and out["merges"].shape == (319, 4)
     assert np.all(np.diff(out["merges"][:, 2]) >= -1e-9), "độ cao gộp Ward phải không giảm"
     print("[PASS] phân cụm phân cấp Ward:", {k: round(v, 3) for k, v in out["scores"].items()})
+
+    check_tuned(bank)
 
     # Các phần nhóm chưa cài phải báo NotImplementedError để app hiện cảnh báo thay vì sập.
     for call in (lambda: sv.identify(bank, q, "PCA", "SVM tuyến tính"),

@@ -44,7 +44,7 @@ from src.preprocess import align_face, flatten_images, to_gray
 
 SMALL = (28, 23)                     # (cao, rộng) của eigenface nhỏ, cùng tỉ lệ 112 : 92
 FACE_W, FACE_H = 92, 112
-OUT_SCALE = 2                        # cắt ảnh căn chỉnh ở 184 x 224 rồi mới thu về 92 x 112 (đỡ mất chi tiết)
+OUT_SCALE = 2                        # khi CHẤM ĐIỂM ứng viên: cắt ở 184 x 224 rồi thu về 92 x 112 (ảnh nhận dạng: crop_face)
 MAX_SIDE = 720                       # ảnh lớn được thu nhỏ để quét cho nhanh (toạ độ vẫn trả về theo ảnh gốc)
 
 
@@ -299,7 +299,7 @@ def iou(a, b):
 
 
 # =================================================================== 2. xác minh
-def warp(img, affine, scale=OUT_SCALE):
+def warp(img, affine, scale=OUT_SCALE, resample=Image.BILINEAR):
     """Cắt vùng mặt theo phép biến đổi: ảnh ra cao 112·scale, rộng 92·scale."""
     a = np.asarray(img)
     if a.dtype != np.uint8:
@@ -310,9 +310,30 @@ def warp(img, affine, scale=OUT_SCALE):
     M = Ainv / scale
     c = -Ainv @ affine.b
     data = (M[0, 0], M[0, 1], c[0], M[1, 0], M[1, 1], c[1])
-    out = im.transform((FACE_W * scale, FACE_H * scale), Image.AFFINE, data, resample=Image.BILINEAR,
+    out = im.transform((FACE_W * scale, FACE_H * scale), Image.AFFINE, data, resample=resample,
                        fillcolor=(0, 0, 0) if im.mode == "RGB" else 0)
     return np.asarray(out)
+
+
+def sample_scale(affine):
+    """Mỗi pixel ảnh ra lấy s x s mẫu, với s ≈ cỡ mặt trên ảnh gốc so với khung 92 x 112 (từ 1 đến 6)."""
+    return int(np.clip(round(1 / affine.scale), 1, 6))
+
+
+def shrink(face, s):
+    """Thu ảnh s lần bằng trung bình từng ô s x s."""
+    return face if s == 1 else np.asarray(Image.fromarray(face).reduce(s))
+
+
+def crop_face(img, affine):
+    """Khuôn mặt 92 x 112 dùng để nhận dạng: lấy mẫu đúng cỡ mặt trên ảnh gốc (bicubic) rồi trung bình từng ô.
+
+    Cắt ở một cỡ cố định rồi thu lại thì ảnh bị nội suy hai lần và hơi mờ: mã LBP lệch hẳn so với gallery
+    (80 ảnh ORL dán lên nền lạ, LBP + k-NN: 24 ảnh đúng, so với 70 khi cắt cách này). PCA, LDA hầu như không đổi.
+    Ảnh ORL đã đúng 92 x 112 thì giữ nguyên từng pixel.
+    """
+    s = sample_scale(affine)
+    return shrink(warp(img, affine, scale=s, resample=Image.BICUBIC), s)
 
 
 W_LDA, W_FACE, W_PARTS, W_SHAPE = 8.0, 0.0, 0.5, 0.5
@@ -478,7 +499,7 @@ def find(finder, bank, pb, img, use_haar=True, do_align=True, max_verify=24, pic
     aligned = bool(do_align)
     ainfo = {"roll": -aff.angle, "shift_px": float(np.linalg.norm(aff.to_orig([[46, 56]])[0] - aff0.to_orig([[46, 56]])[0])),
              "scale_change": aff0.scale / aff.scale, "n_eval": det.get("n_eval", 0), "accepted": aligned}
-    face = warp(rgb, aff)
+    face = crop_face(rgb, aff)
     corners = np.array([[0, 0], [FACE_W, 0], [FACE_W, FACE_H], [0, FACE_H]], float)
     quad = aff.to_orig(corners)
     x0, y0 = quad.min(axis=0)
@@ -566,8 +587,9 @@ def align_by_eyes(bank, pb, img, region, fixed_iod=False):
     desired = desired_left_eye_for(eye_y, eye_dist)                      # tham số tương đối của align_face
     A, b = eye_affine(L, R, desired)                                     # ảnh gốc -> khung 92 x 112
     aff = Affine(A, b)
-    # desired_left_eye là tỉ lệ nên dùng chung được cho khung phóng to OUT_SCALE lần.
-    face = align_face(rgb, L, R, size=(FACE_H * OUT_SCALE, FACE_W * OUT_SCALE), desired_left_eye=desired)
+    # desired_left_eye là tỉ lệ nên dùng chung được cho khung phóng to s lần (xem crop_face).
+    s = sample_scale(aff)
+    face = shrink(align_face(rgb, L, R, size=(FACE_H * s, FACE_W * s), desired_left_eye=desired), s)
     eyes.update(eye_y=float(eye_y), eye_dist=float(eye_dist), desired_left_eye=tuple(map(float, desired)),
                 fixed_iod=bool(fixed_iod))
     corners = np.array([[0, 0], [FACE_W, 0], [FACE_W, FACE_H], [0, FACE_H]], float)
@@ -586,8 +608,8 @@ def align_by_eyes(bank, pb, img, region, fixed_iod=False):
 
 
 def manual(img, box):
-    """Khung do người dùng chỉnh tay (không căn chỉnh)."""
+    """Khung do người dùng chỉnh tay (không căn chỉnh), hoặc cả ảnh ORL đã cắt sẵn."""
     aff = Affine.from_box(box)
     corners = np.array([[0, 0], [FACE_W, 0], [FACE_W, FACE_H], [0, FACE_H]], float)
-    return FaceResult(face=warp(np.asarray(img), aff), affine=aff, box=tuple(int(v) for v in box),
+    return FaceResult(face=crop_face(img, aff), affine=aff, box=tuple(int(v) for v in box),
                       quad=aff.to_orig(corners), how="chỉnh tay", aligned=False, score=float("nan"))

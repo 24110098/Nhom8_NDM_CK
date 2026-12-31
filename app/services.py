@@ -11,7 +11,7 @@ và app nạp lại khi khởi động.
 """
 import pickle
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -24,9 +24,10 @@ from src import metrics                                        # noqa: E402
 from src.classifiers import KNN, LinearSVM                     # noqa: E402
 from src.clustering import DBSCAN, Agglomerative, KMeans, k_distance  # noqa: E402
 from src.data import load_orl                                  # noqa: E402
-from src.evaluation import stratified_kfold                    # noqa: E402
+from src.evaluation import stratified_kfold                     # noqa: E402
 from src.lbp import lbp_features                               # noqa: E402
 from src.lda import Fisherfaces                                # noqa: E402
+from src.model_selection import describe, load_params          # noqa: E402
 from src.pca import PCA                                        # noqa: E402
 from src.preprocess import flatten_images, preprocess_dataset, preprocess_image  # noqa: E402
 
@@ -48,18 +49,27 @@ STREAM_NAMES = {
     "LBP + PCA": "(iv) LBP + PCA",
     FACENET: "(v) FaceNet: học sâu pretrained",
 }
-FACENET_CACHE = ROOT / "models" / "facenet_orl_pad.npz"     # cùng file bộ đệm với notebook 08
+FACENET_CACHE = ROOT / "models" / "facenet_orl_pad.npz"     # cùng file bộ đệm với notebook 09
 CLASSIFIERS = ["k-NN", "SVM tuyến tính"]
 WARD = "Phân cấp (Ward)"
 CLUSTERERS = ["K-Means", "DBSCAN", WARD]
 DEFAULT_BANK_PATH = ROOT / "models" / "bank.pkl"
 
+# Siêu tham số do notebook 04 chọn bằng validation, và tên luồng / bộ phân lớp của app trong file đó.
+PARAMS_PATH = ROOT / "outputs" / "tables" / "04_sieu_tham_so.csv"
+PARAM_STREAMS = {"LBP": "(i) LBP", "PCA": "(ii) PCA", "LDA": "(iii) LDA", "LBP + PCA": "(iv) LBP+PCA"}
+PARAM_CLASSIFIERS = {"k-NN": "k-NN", "SVM tuyến tính": "SVM"}
+
 
 @dataclass
 class Bank:
-    """Mọi thứ app cần sau khi huấn luyện."""
+    """Mọi thứ app cần sau khi huấn luyện.
+
+    Bank gốc dùng cấu hình cố định (lưới 7×7, n_pca 150) cho phân cụm và trực quan hoá, giống notebook 06 và 08.
+    Phần nhận dạng dùng các Bank trong `tuned`: mỗi bộ phân lớp một bản, với siêu tham số validation đã chọn.
+    """
     shape: tuple                 # (cao, rộng) của ảnh đã tiền xử lý
-    grid: tuple                  # lưới LBP
+    grid: tuple                  # lưới LBP của luồng LBP
     images_raw_train: np.ndarray  # ảnh gallery gốc (để hiển thị)
     images_train: np.ndarray      # ảnh gallery đã tiền xử lý
     y_train: np.ndarray
@@ -70,6 +80,9 @@ class Bank:
     fisher: Fisherfaces           # PCA rồi LDA trên pixel
     lbp_pca: PCA                  # PCA trên histogram LBP
     gallery: dict = field(default_factory=dict)   # tên luồng -> đặc trưng gallery (đủ số chiều)
+    grid_pca: tuple = None        # lưới LBP của luồng LBP + PCA (None: giống grid)
+    params: dict = field(default_factory=dict)    # tên luồng -> {"k_dim", "k", "lr", "text"} do validation chọn
+    tuned: dict = field(default_factory=dict)     # tên bộ phân lớp -> Bank với siêu tham số do validation chọn
 
 
 # ------------------------------ Huấn luyện / lưu / nạp ---------------------
@@ -79,7 +92,11 @@ def build_bank(data_dir=ROOT / "data" / "orl", n_pca=200, n_pca_fisher=150, grid
     Chia dữ liệu: fold 0 của 5-fold phân tầng -> mỗi người 8 ảnh vào gallery,
     2 ảnh giữ lại làm ảnh demo. Nhờ đó khi demo với ảnh giữ lại, kết quả là
     nhận dạng thật trên ảnh chưa thấy, không phải tìm lại chính ảnh đó.
+
+    Siêu tham số của phần nhận dạng đọc từ 04_sieu_tham_so.csv, dòng fold 0: cùng 320 ảnh này,
+    nên ảnh giữ lại không tham gia việc chọn (chỉ đúng với seed = 0 như notebook).
     """
+    chosen = load_params(PARAMS_PATH)            # đọc trước: báo lỗi ngay nếu chưa chạy notebook 04
     images_raw, y, _ = load_orl(data_dir)
     images = preprocess_dataset(images_raw)
     train, test = stratified_kfold(y, n_splits=5, seed=seed)[0]
@@ -102,13 +119,53 @@ def build_bank(data_dir=ROOT / "data" / "orl", n_pca=200, n_pca_fisher=150, grid
     if FACENET in STREAMS:
         _facenet_precompute(images_raw)
     bank.gallery = {s: extract(bank, s, stream_images(bank, s, "train")) for s in STREAMS}
+    bank.tuned = {clf: _tuned_bank(bank, {s: chosen[name, clf_name][0] for s, name in PARAM_STREAMS.items()})
+                  for clf, clf_name in PARAM_CLASSIFIERS.items()}
     return bank
+
+
+def _tuned_bank(bank, chosen):
+    """Bản sao của bank với siêu tham số validation đã chọn cho MỘT bộ phân lớp.
+
+    chosen: tên luồng -> {"stream", "clf"} (kết quả của src.model_selection.choose_params).
+    Ảnh và PCA trên pixel dùng chung với bank gốc: PCA lưu đủ 200 thành phần nên chỉ khác số chiều mặc định.
+    Fisherfaces và PCA trên LBP phải học lại vì phụ thuộc n_pca và lưới ô.
+    """
+    grid_pca = chosen["LBP + PCA"]["stream"]["grid"]
+    out = replace(
+        bank, grid=chosen["LBP"]["stream"]["grid"], grid_pca=grid_pca,
+        fisher=Fisherfaces(n_pca=chosen["LDA"]["stream"]["n_pca"]).fit(flatten_images(bank.images_train), bank.y_train),
+        lbp_pca=PCA(bank.lbp_pca.n_components_).fit(lbp_features(bank.images_train, grid=grid_pca, variant="uniform")),
+        params={s: {"k_dim": c["stream"].get("n_components"), "k": c["clf"].get("k", 1), "lr": c["clf"].get("lr", 0.1),
+                    "text": describe(c)} for s, c in chosen.items()},
+        tuned={},
+    )
+    out.gallery = {s: F if s in ("PCA", FACENET) else extract(out, s, bank.images_train) for s, F in bank.gallery.items()}
+    return out
+
+
+def tuned(bank, classifier):
+    """Bank với siêu tham số validation đã chọn cho bộ phân lớp này; dùng cho mọi phần nhận dạng của app."""
+    return bank.tuned[classifier]
+
+
+def default_params(bank, stream):
+    """Tham số mặc định của một luồng: {"k_dim", "k", "lr", "text"} (text: mô tả bằng chữ để hiển thị).
+
+    Luồng không có trong bank.params (FaceNet, hoặc mọi luồng của bank gốc) dùng k = 1, learning rate 0.1.
+    """
+    return {"k_dim": None, "k": 1, "lr": 0.1, "text": "tham số cố định", **bank.params.get(stream, {})}
+
+
+def lbp_grid(bank, stream):
+    """Lưới ô LBP của một luồng: LBP và LBP + PCA có thể dùng hai lưới khác nhau."""
+    return (bank.grid_pca or bank.grid) if stream == "LBP + PCA" else bank.grid
 
 
 def _facenet_precompute(images_raw=None):
     """Tính embedding FaceNet của cả 400 ảnh ORL một lần và lưu models/facenet_orl_pad.npz.
 
-    Ảnh theo đúng thứ tự load_orl như notebook 08, nên app và notebook dùng chung một file bộ đệm
+    Ảnh theo đúng thứ tự load_orl như notebook 09, nên app và notebook dùng chung một file bộ đệm
     (ai chạy trước thì người sau chỉ nạp lại, không chạy mạng)."""
     from src.facenet import FaceNet
     if images_raw is None:
@@ -138,6 +195,17 @@ def load_bank(path=DEFAULT_BANK_PATH):
         return pickle.load(f)
 
 
+def load_or_build(path=DEFAULT_BANK_PATH):
+    """Nạp bank.pkl; chưa có file, hoặc file do bản app cũ tạo (chưa có `tuned`), thì huấn luyện lại rồi lưu."""
+    if Path(path).exists():
+        bank = load_bank(path)
+        if getattr(bank, "tuned", None):
+            return bank
+    bank = build_bank()
+    save_bank(bank, path)
+    return bank
+
+
 # ------------------------------ Đặc trưng ----------------------------------
 def extract(bank, stream, images, k=None):
     """Trích đặc trưng theo một luồng cho các ảnh ĐÃ tiền xử lý (N, H, W).
@@ -147,7 +215,7 @@ def extract(bank, stream, images, k=None):
     """
     images = np.asarray(images)
     if stream == "LBP":
-        return lbp_features(images, grid=bank.grid, variant="uniform")
+        return lbp_features(images, grid=lbp_grid(bank, stream), variant="uniform")
     if stream == FACENET:
         from src.facenet import FaceNet          # import muộn: máy chưa cài torch vẫn nạp được file này
         return FaceNet().fit().transform(images.astype(np.uint8))
@@ -156,7 +224,7 @@ def extract(bank, stream, images, k=None):
     elif stream == "LDA":
         F = bank.fisher.transform(flatten_images(images))
     elif stream == "LBP + PCA":
-        F = bank.lbp_pca.transform(lbp_features(images, grid=bank.grid, variant="uniform"))
+        F = bank.lbp_pca.transform(lbp_features(images, grid=lbp_grid(bank, stream), variant="uniform"))
     else:
         raise ValueError(f"Luồng không hợp lệ: {stream}")
     return F if k is None else F[:, :k]
@@ -207,7 +275,7 @@ def identify(bank, image_pre, stream, classifier="k-NN", k_dim=None, k_nn=1, n_s
     if classifier == "k-NN":
         pred = KNN(k=k_nn, metric=metric).fit(G, bank.y_train).predict(q)[0]
     elif classifier == "SVM tuyến tính":
-        pred = fitted_svm(G, bank.y_train).predict(q)[0]
+        pred = fitted_svm(G, bank.y_train, default_params(bank, stream)["lr"]).predict(q)[0]
     else:
         raise ValueError(f"Bộ phân lớp không hợp lệ: {classifier}")
     return {"pred": int(pred), "neighbors": idx[0], "distances": dists[0]}
@@ -216,29 +284,31 @@ def identify(bank, image_pre, stream, classifier="k-NN", k_dim=None, k_nn=1, n_s
 _SVM_CACHE = {}
 
 
-def fitted_svm(G, y, max_items=8):
-    """LinearSVM của src đã huấn luyện trên gallery G, nhãn y; lưu lại theo nội dung dữ liệu.
+def fitted_svm(G, y, lr=0.1, max_items=8):
+    """LinearSVM của src đã huấn luyện trên gallery G, nhãn y với learning rate lr; lưu lại theo nội dung dữ liệu.
 
-    Huấn luyện SVM trên 320 ảnh LBP (2891 chiều) mất vài giây, trong khi Streamlit chạy lại
+    Huấn luyện SVM trên 320 ảnh LBP (vài nghìn chiều) mất vài giây, trong khi Streamlit chạy lại
     mỗi lần kéo thanh trượt. Gallery chỉ đổi khi đổi luồng / số chiều hoặc đăng ký thêm mặt,
-    nên giữ mô hình theo mã băm của (G, y) và chỉ huấn luyện lại khi dữ liệu thực sự đổi.
+    nên giữ mô hình theo lr và mã băm của (G, y), và chỉ huấn luyện lại khi dữ liệu thực sự đổi.
     """
     import hashlib
     G = np.ascontiguousarray(G, dtype=np.float64)
     y = np.asarray(y)
-    key = (G.shape, hashlib.md5(G.tobytes()).hexdigest(), hashlib.md5(np.ascontiguousarray(y).tobytes()).hexdigest())
+    key = (lr, G.shape, hashlib.md5(G.tobytes()).hexdigest(), hashlib.md5(np.ascontiguousarray(y).tobytes()).hexdigest())
     if key not in _SVM_CACHE:
         if len(_SVM_CACHE) >= max_items:
             _SVM_CACHE.pop(next(iter(_SVM_CACHE)))
-        _SVM_CACHE[key] = LinearSVM().fit(G, y)
+        _SVM_CACHE[key] = LinearSVM(lr=lr).fit(G, y)
     return _SVM_CACHE[key]
 
 
-def holdout_scores(bank, stream, k_dim=None, k_nn=1):
-    """Accuracy và F1 macro của k-NN trên các ảnh giữ lại, cho cấu hình đang chọn."""
+def holdout_scores(bank, stream, k_dim=None, k_nn=1, classifier="k-NN"):
+    """Accuracy và F1 macro trên các ảnh giữ lại, cho cấu hình đang chọn."""
     G = gallery_features(bank, stream, k_dim)
     Q = extract(bank, stream, stream_images(bank, stream), k_dim)
-    pred = KNN(k=k_nn, metric=default_metric(stream)).fit(G, bank.y_train).predict(Q)
+    clf = (KNN(k=k_nn, metric=default_metric(stream)).fit(G, bank.y_train) if classifier == "k-NN"
+           else fitted_svm(G, bank.y_train, default_params(bank, stream)["lr"]))
+    pred = clf.predict(Q)
     n_classes = len(np.unique(bank.y_train))
     return metrics.accuracy(bank.y_test, pred), metrics.f1_macro(bank.y_test, pred, n_classes)
 

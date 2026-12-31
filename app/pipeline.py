@@ -190,7 +190,7 @@ def _facenet_pca3(bank):
 def embed3d(bank, stream, img=None, extra_imgs=None):
     """Toạ độ 3 chiều đầu của gallery trong không gian của luồng (PCA, LDA hoặc LBP+PCA).
 
-    Luồng LBP (2891 chiều, không giảm chiều) được vẽ trong không gian LBP+PCA.
+    Luồng LBP (không giảm chiều) được vẽ trong không gian LBP+PCA.
     Luồng FaceNet (512 chiều) được vẽ bằng PCA 3 chiều của các embedding gallery;
     khi đó img và extra_imgs là ảnh xám CHƯA cân bằng histogram (xem stream_input).
     Trả về (G3, q3 hoặc None, E3 hoặc None) cho gallery, ảnh truy vấn, ảnh đã đăng ký.
@@ -267,7 +267,7 @@ def classify(bank, img, stream, classifier="k-NN", k_dim=None, k_nn=1, n_show=5,
             votes[names[j]] = votes.get(names[j], 0) + 1
         scores = votes
     elif classifier == "SVM tuyến tính":
-        svm = sv.fitted_svm(G, y_int)
+        svm = sv.fitted_svm(G, y_int, sv.default_params(bank, stream)["lr"])
         pred = svm.predict(q)[0]
         if hasattr(svm, "decision_function"):
             s = np.asarray(svm.decision_function(q))[0]

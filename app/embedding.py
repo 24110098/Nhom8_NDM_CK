@@ -1,7 +1,7 @@
 """Trực quan hoá không gian đặc trưng (mục 4.2) cho app: PCA, kernel PCA, t-SNE, UMAP.
 Có thêm embedding FaceNet (nâng cao 4.1) nếu máy đã cài torch + facenet-pytorch.
 
-Cùng cách làm với notebook 07:
+Cùng cách làm với notebook 08:
 - Dùng đủ 400 ảnh (gallery + ảnh giữ lại của bank). Chọn n người để VẼ; các không gian (PCA, LDA,
   kernel PCA) được HỌC trên những người còn lại, nên LDA không thấy nhãn của các điểm được vẽ.
 - Kernel PCA dùng src.kernel_pca.KernelPCA (nhóm tự cài; ném NotImplementedError nếu chưa cài).

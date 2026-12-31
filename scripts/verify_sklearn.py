@@ -96,7 +96,7 @@ def verify_facenet(images_raw, y, folds):
         import facenet_pytorch  # noqa: F401
         from facenet_pytorch.models.mtcnn import fixed_image_standardization
     except ImportError:
-        print("[BỎ QUA] FaceNet: chưa cài torch / facenet-pytorch (xem README, mục Cách chạy)")
+        print("[BỎ QUA] FaceNet: chưa cài torch / facenet-pytorch (xem README, mục Cài đặt)")
         return
     import cv2
     from sklearn.metrics.pairwise import cosine_distances as sk_cosine
@@ -154,6 +154,76 @@ def verify_facenet(images_raw, y, folds):
         accs.append(metrics.accuracy(y[te], pm))
     check("FaceNet + 1-NN cosine (5 fold) vs sklearn", min(same) == 1.0,
           f"dự đoán trùng {np.mean(same) * 100:.1f}%; acc = {np.mean(accs):.4f}")
+
+
+def verify_model_selection(images, y, folds):
+    """Chọn siêu tham số bằng validation vs GridSearchCV, và vs bảng notebook 04 đã lưu."""
+    from sklearn.decomposition import PCA as SkPCA
+    from sklearn.model_selection import GridSearchCV
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import make_pipeline
+
+    from src.evaluation import PCAStream
+    from src.model_selection import choose_params, cross_validate_chosen, inner_folds, load_params
+
+    ok = True
+    for tr, te in folds:
+        for a, b in inner_folds(y, tr):
+            ok &= not (set(a) & set(b)) and not (set(te) & (set(a) | set(b))) and set(a) | set(b) == set(tr)
+            ok &= set(np.bincount(y[a])) == {6} and set(np.bincount(y[b])) == {2}
+    check("Validation: train / validation / test không giao nhau", ok, "mỗi người 6 / 2 / 2 ảnh, mọi fold ngoài và fold trong")
+
+    ks = [5, 10, 20, 50]
+    tr, te = folds[0]
+    mine = choose_params(PCAStream, {"n_components": ks}, KNN, {"k": [1]}, images, y, tr)
+    test, best = cross_validate_chosen(PCAStream, KNN, [mine], images, y, [(tr, te)])["accuracy_mean"], mine["stream"]["n_components"]
+    vi_tri = {g: i for i, g in enumerate(tr)}                     # GridSearchCV cần chỉ số trong tập train
+    cv = [([vi_tri[g] for g in a], [vi_tri[g] for g in b]) for a, b in inner_folds(y, tr)]
+    X = flatten_images(images)
+    gs = GridSearchCV(make_pipeline(SkPCA(svd_solver="full"), KNeighborsClassifier(1)),
+                      {"pca__n_components": ks}, cv=cv).fit(X[tr], y[tr])
+    sk_val, sk_test = gs.cv_results_["mean_test_score"], gs.score(X[te], y[te])
+    check("Validation: chọn số chiều PCA vs GridSearchCV",
+          np.allclose(mine["val_scores"][:, 0], sk_val) and best == gs.best_params_["pca__n_components"] and np.isclose(test, sk_test),
+          f"accuracy validation trùng ở cả {len(ks)} giá trị; cùng chọn {best} chiều; test {test:.4f} vs {sk_test:.4f}")
+
+    path = ROOT / "outputs" / "tables" / "04_sieu_tham_so.csv"
+    if not path.exists():
+        print("[BỎ QUA] chưa có 04_sieu_tham_so.csv: chạy notebook 04 trước")
+        return
+    saved = load_params(path)["(ii) PCA", "k-NN"][0]
+    again = choose_params(PCAStream, {"n_components": [20, 30, 50, 75, 100, 150]}, KNN, {"k": [1, 3, 5], "metric": ["euclidean"]}, images, y, tr)
+    check("04_sieu_tham_so.csv vs chọn lại (PCA + k-NN, fold 0)",
+          all(saved[k] == again[k] for k in ("stream", "clf")) and abs(saved["val_accuracy"] - again["val_accuracy"]) < 1e-6,
+          f"cùng chọn {saved['stream']['n_components']} chiều, k = {saved['clf']['k']}, accuracy validation {saved['val_accuracy']:.4f}")
+
+
+def verify_learning_rate(images, y, folds):
+    """Chọn learning rate của SVM bằng validation, tính lại độc lập với PCA của scikit-learn và vòng lặp tường minh."""
+    from sklearn.decomposition import PCA as SkPCA
+
+    from src.evaluation import PCAStream, cross_validate
+    from src.model_selection import choose_params, cross_validate_chosen, inner_folds
+
+    lrs, tr = [0.1, 0.3, 0.003], folds[0][0]
+    mine = choose_params(PCAStream, {"n_components": [50]}, LinearSVM, {"lr": lrs}, images, y, tr)
+    X, acc = flatten_images(images), {lr: [] for lr in lrs}
+    for a, b in inner_folds(y, tr):
+        pca = SkPCA(50, svd_solver="full").fit(X[a])
+        A, B = pca.transform(X[a]), pca.transform(X[b])
+        for lr in lrs:
+            acc[lr].append(np.mean(LinearSVM(lr=lr).fit(A, y[a]).predict(B) == y[b]))
+    ref = np.array([np.mean(acc[lr]) for lr in lrs])
+    check("Learning rate: accuracy validation vs tính lại độc lập",
+          np.allclose(ref, mine["val_scores"][0], atol=1e-12) and mine["clf"]["lr"] == lrs[int(ref.argmax())],
+          ", ".join(f"lr {lr:g}: {v:.4f}" for lr, v in zip(lrs, ref)) + f"; chọn {mine['clf']['lr']:g}")
+
+    a = cross_validate_chosen(PCAStream, LinearSVM, [{"stream": {"n_components": 50}, "clf": {"lr": 0.1}}] * 5, images, y, folds)
+    b = cross_validate(lambda: PCAStream(50), LinearSVM, images, y, folds)
+    check("cross_validate_chosen (cùng tham số mọi fold) vs cross_validate",
+          all(np.isclose(a[k], b[k]) for k in ("accuracy_mean", "accuracy_std", "f1_macro_mean", "f1_macro_std"))
+          and np.array_equal(a["confusion_matrix"], b["confusion_matrix"]),
+          f"accuracy {a['accuracy_mean']:.4f} vs {b['accuracy_mean']:.4f}, confusion matrix trùng khớp")
 
 
 def main():
@@ -383,6 +453,8 @@ def main():
 
     # ---------------- 10. Luồng (i) LBP theo lưới và luồng (v) FaceNet (nâng cao 4.1) ----------------
     verify_lbp_features(images, y, folds)
+    verify_model_selection(images, y, folds)
+    verify_learning_rate(images, y, folds)
     verify_facenet(images_raw, y, folds)
 
     print(f"\nTổng kết: {sum(results)}/{len(results)} phép đối chiếu đạt.")

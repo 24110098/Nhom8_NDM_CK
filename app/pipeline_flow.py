@@ -181,7 +181,8 @@ def preprocess_stages(face, extra=None):
     stages = [
         {"title": "Chuyển xám", "sub": "Y = 0.299R + 0.587G + 0.114B" if np.asarray(face).ndim == 3 else "ảnh đã xám",
          "img": gray, "ms": t1},
-        {"title": "Chuẩn hoá kích thước", "sub": f"{w0}×{h0} → 92×112 (song tuyến tính)", "img": small, "ms": t2},
+        {"title": "Chuẩn hoá kích thước", "img": small, "ms": t2,
+         "sub": "đã đúng 92×112" if (h0, w0) == DEFAULT_SIZE else f"{w0}×{h0} → 92×112 (song tuyến tính)"},
         {"title": "Cân bằng histogram", "sub": "CDF → gần tuyến tính (tự cài)", "img": x, "ms": t3},
     ]
     if extra:
@@ -190,10 +191,10 @@ def preprocess_stages(face, extra=None):
 
 
 # ================================================================ C. từng luồng
-def _lbp_part(bank, x):
+def _lbp_part(grid, x):
     codes, t_codes = _timed(lambda: lbp_uniform(x))
-    feat, t_hist = _timed(lambda: grid_histogram(codes, bank.grid))
-    gy, gx = bank.grid
+    feat, t_hist = _timed(lambda: grid_histogram(codes, grid))
+    gy, gx = grid
     big = np.repeat(np.repeat(FL.colorize(codes), 2, axis=0), 2, axis=1)
     ys = np.linspace(0, big.shape[0], gy + 1).astype(int)
     xs = np.linspace(0, big.shape[1], gx + 1).astype(int)
@@ -219,12 +220,12 @@ def stream_stages(bank, x, stream, k_dim=None):
     shape = bank.shape
     xf = flatten_images(x[None])[0]
     if stream == "LBP":
-        stages, feat, _ = _lbp_part(bank, x)
+        stages, feat, _ = _lbp_part(sv.lbp_grid(bank, stream), x)
         stages.append({"title": "Vector LBP", "sub": f"nối {feat.size} chiều · so khớp χ²", "img": FL.barcode(feat)})
         return stages, feat
 
     if stream == "LBP + PCA":
-        stages, feat, _ = _lbp_part(bank, x)
+        stages, feat, _ = _lbp_part(sv.lbp_grid(bank, stream), x)
         pca = bank.lbp_pca
         z, t = _timed(lambda: pca.transform(feat[None])[0])
         k = z.size if k_dim is None else min(k_dim, z.size)
@@ -271,7 +272,7 @@ def stream_stages(bank, x, stream, k_dim=None):
 
 def _facenet_stages(bank, x):
     """Luồng (v) FaceNet pretrained: đệm cho vuông -> 160x160 -> chuẩn hoá -> mạng -> vector 512 chiều L2.
-    Dùng đúng src.facenet.FaceNet (prepare + transform) như notebook 08."""
+    Dùng đúng src.facenet.FaceNet (prepare + transform) như notebook 09."""
     from src.facenet import FaceNet
     fn = FaceNet().fit()
     face160, t1 = _timed(lambda: fn.prepare(np.asarray(x, np.uint8)[None])[0])

@@ -97,13 +97,14 @@ def check_facefind(bank, pb, n=24):
         fr2 = FF.find(finder, bank, pb, scene, pick=1)
         assert fr2.info["picked"] == 1
     m = FF.manual(scene, (10, 20, 92, 112))
-    assert m.face.shape[:2] == (224, 184) and np.allclose(m.quad[0], [10, 20])
+    assert m.face.shape[:2] == (112, 92) and np.allclose(m.quad[0], [10, 20])
+    assert np.array_equal(FF.manual(img, (0, 0, 92, 112)).face, img)     # ảnh ORL phải giữ nguyên từng pixel
     print("[PASS] biến đổi khung ↔ ảnh gốc, chọn ứng viên khác, chỉnh tay")
     # 4) căn theo hai mắt bằng src.preprocess.align_face
     for fixed in (False, True):
         fe = FF.align_by_eyes(bank, pb, scene, fr, fixed_iod=fixed)
         al = fe.info["align"]
-        assert al["method"] == "align_face" and fe.face.shape[:2] == (224, 184)
+        assert al["method"] == "align_face" and fe.face.shape[:2] == (112, 92)
         if al["accepted"]:
             L, R = fe.affine.to_face(np.array(al["eyes_orig"]))
             assert abs(L[1] - R[1]) < 1e-6 and abs((L[0] + R[0]) / 2 - 46) < 1e-6   # hai mắt nằm ngang, ở giữa
@@ -147,6 +148,14 @@ def check_facefind(bank, pb, n=24):
     x_fr = tr_fr["equalized"]
     pre_st, x2 = PF.preprocess_stages(fr.face)
     assert np.array_equal(x2, x_fr) and len(pre_st) == 3
+    # Bank có siêu tham số validation chọn: LBP và LBP + PCA có thể dùng hai lưới khác nhau
+    for t in bank.tuned.values():
+        for s in ("LBP", "PCA", "LDA", "LBP + PCA"):
+            p = sv.default_params(t, s)
+            stg, vec = PF.stream_stages(t, x_fr, s, p["k_dim"])
+            assert np.allclose(vec, sv.extract(t, s, x_fr[None], p["k_dim"])[0]), s
+            if "LBP" in s:
+                assert "Lưới {}×{} ô".format(*sv.lbp_grid(t, s)) in [g["title"] for g in stg]
     for s in sv.STREAMS:
         k = None if sv.max_dim(bank, s) is None else 30
         x_s = pl.stream_input(tr_fr, s)                                       # FaceNet: ảnh chưa cân bằng
@@ -235,7 +244,7 @@ def check_fig(fig, name):
 
 
 def main():
-    bank = sv.load_bank() if sv.DEFAULT_BANK_PATH.exists() else sv.build_bank()
+    bank = sv.load_or_build()
     raw = bank.images_raw_test[0]
 
     # B1: ảnh màu lớn giả lập webcam, mặt ORL đặt giữa

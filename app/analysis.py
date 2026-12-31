@@ -77,7 +77,7 @@ def timed_steps(bank, face, stream, k_dim, classifier="k-NN", k_nn=1, enrolled=N
 
     tr, t_pre = ms(lambda: pl.trace_preprocess(face))
     pre = tr["equalized"]
-    _, t_lbp = ms(lambda: grid_histogram(lbp_uniform(pre), bank.grid))
+    _, t_lbp = ms(lambda: grid_histogram(lbp_uniform(pre), sv.lbp_grid(bank, stream)))
     _, t_pca = ms(lambda: bank.pca.transform(flatten_images(pre[None])))
     _, t_lda = ms(lambda: bank.fisher.transform(flatten_images(pre[None])))
     out = {"Tiền xử lý": t_pre, "LBP": t_lbp, "Chiếu PCA": t_pca, "Chiếu LDA": t_lda}
@@ -150,15 +150,18 @@ def holdout_report(bank, stream, k_dim=None, k_nn=1):
             "ms_feature": t_feat, "ms_classify": t_cls}
 
 
-def compare_streams(bank, dims, k_nn=1):
-    """Bảng so sánh các luồng (4 luồng, thêm FaceNet nếu đã cài): số chiều, accuracy, P/R/F1, thời gian, độ tách người quen/lạ (d')."""
+def compare_streams(bank, k_nn=None):
+    """Bảng so sánh các luồng (4 luồng, thêm FaceNet nếu đã cài): số chiều, accuracy, P/R/F1, thời gian, độ tách người quen/lạ (d').
+
+    Số chiều lấy theo sv.default_params; k_nn = None thì k cũng vậy (mỗi luồng một k do validation chọn)."""
     rows = []
     for s in sv.STREAMS:
-        k = dims.get(s)
-        rep = holdout_report(bank, s, k, k_nn)
+        p = sv.default_params(bank, s)
+        k, k_s = p["k_dim"], k_nn or p["k"]
+        rep = holdout_report(bank, s, k, k_s)
         gi = genuine_impostor(bank, s, k)
         thr = pl.calibrate_threshold(bank, s, k)
-        rows.append({"Luồng": s, "Số chiều": rep["dims"], "Accuracy": rep["accuracy"],
+        rows.append({"Luồng": s, "Số chiều": rep["dims"], "k": k_s, "Accuracy": rep["accuracy"],
                      "Precision": rep["precision"], "Recall": rep["recall"], "F1 macro": rep["f1"],
                      "ms/ảnh": rep["ms_feature"] + rep["ms_classify"], "d'": gi["d_prime"], "EER": gi["eer"],
                      "Phát hiện người lạ": thr["balanced_accuracy"]})

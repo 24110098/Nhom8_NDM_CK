@@ -1,7 +1,7 @@
-"""Sinh khung notebooks 02-07 cho nhóm. CẢNH BÁO: ghi đè notebook đã có.
+"""Sinh khung notebooks 02, 03, 05-08 cho nhóm. CẢNH BÁO: ghi đè notebook đã có.
 
     python scripts/make_notebook_skeletons.py          # sinh cả 6
-    python scripts/make_notebook_skeletons.py 05       # chỉ sinh lại notebook 05
+    python scripts/make_notebook_skeletons.py 06       # chỉ sinh lại notebook 06
 """
 import json, sys
 from pathlib import Path
@@ -93,7 +93,7 @@ write("02_lbp.ipynb", [
            "- Cài `lbp_riu2` trong `src/lbp.py` (10 bin, bất biến xoay)\n"
            "- Cài `LBPStream` trong `src/evaluation.py`\n"
            "- So sánh 3 biến thể 256 / 59 / 10 bin và khảo sát kích thước lưới",
-           "- [ ] `lbp_riu2` khớp `skimage.feature.local_binary_pattern(method='uniform')` (thêm vào verify_sklearn.py)"),
+           "- [ ] `lbp_riu2` qua các phép kiểm riu2 trong `scripts/verify_sklearn.py`"),
     setup("02", "from src.lbp import lbp_basic, lbp_uniform, lbp_riu2, lbp_features\n"
                 "from src.evaluation import LBPStream\nfrom src.classifiers import KNN"),
     LOAD,
@@ -181,49 +181,40 @@ save_fig("khao_sat_so_chieu"); plt.show()
     md("## 5. Nhận xét\n\n_(k tối ưu, so sánh PCA vs LDA, hiện tượng bão hoà.)_"),
 ])
 
-# ---------------------------------------------------------------- 04 Phân lớp
-write("04_phan_lop.ipynb", [
-    header("04", "Phân lớp: 4 luồng đặc trưng × 2 bộ phân lớp",
+# ---------------------------------------------------------------- 05 Phân lớp
+write("05_phan_lop.ipynb", [
+    header("05", "Phân lớp: 4 luồng đặc trưng × 2 bộ phân lớp",
            "- Cài `LBPPCAStream` (`src/evaluation.py`) và `LinearSVM` (`src/classifiers.py`)\n"
            "- Lập bảng tổng hợp accuracy / F1 (mean ± std) cho 8 tổ hợp\n"
            "- Vẽ confusion matrix của tổ hợp tốt nhất, phân tích các ca nhầm",
            "- [ ] `LinearSVM` đối chiếu với `sklearn.svm.LinearSVC` (verify_sklearn.py)"),
-    setup("04", "from src.evaluation import PCAStream, LBPStream, LDAStream, LBPPCAStream\n"
-                "from src.classifiers import KNN, LinearSVM"),
+    setup("05", "from src.evaluation import PCAStream, LBPStream, LDAStream, LBPPCAStream\n"
+                "from src.classifiers import KNN, LinearSVM\n"
+                "from src.model_selection import cross_validate_chosen, load_params"),
     LOAD,
-    md("## 1. Định nghĩa các tổ hợp\n\nDùng số chiều tốt nhất tìm được ở notebook 03 và lưới tốt nhất ở notebook 02."),
+    md("## 1. Định nghĩa các tổ hợp\n\nLưới LBP, số chiều, k và learning rate lấy từ notebook 04: chọn trên tập validation, riêng cho từng tổ hợp và từng fold.\n"
+       "Chưa có file `04_sieu_tham_so.csv` thì chạy notebook 04 trước."),
     code("""
-K_PCA = 50          # TODO: thay bằng kết quả notebook 03
-K_LDA = 39          # TODO
-GRID = (7, 7)       # TODO: thay bằng kết quả notebook 02
-
-streams = {
-    "(i) LBP":        (lambda: LBPStream(grid=GRID), "chi2"),
-    "(ii) PCA":       (lambda: PCAStream(n_components=K_PCA), "euclidean"),
-    "(iii) LDA":      (lambda: LDAStream(n_components=K_LDA), "euclidean"),
-    "(iv) LBP+PCA":   (lambda: LBPPCAStream(grid=GRID, n_components=K_PCA), "euclidean"),
-}
+STREAMS = {"(i) LBP": LBPStream, "(ii) PCA": PCAStream, "(iii) LDA": LDAStream, "(iv) LBP+PCA": LBPPCAStream}
+CLASSIFIERS = {"k-NN": KNN, "SVM": LinearSVM}
+chosen = load_params(TAB_DIR / "04_sieu_tham_so.csv")     # (luồng, bộ phân lớp) -> siêu tham số của 5 fold
 """),
     md("## 2. Bảng kết quả"),
     code("""
 rows, results = [], {}
-for s_name, (make_stream, metric) in streams.items():
-    for c_name, make_clf in {"1-NN": lambda: KNN(k=1, metric=metric),
-                             "SVM": lambda: LinearSVM()}.items():
-        try:
-            r = cross_validate(make_stream, make_clf, images, y, folds)
-        except NotImplementedError as e:
-            print(f"Bỏ qua {s_name} + {c_name}: {e}"); continue
-        results[(s_name, c_name)] = r
-        rows.append({"luong": s_name, "bo_phan_lop": c_name,
-                     "acc": round(r["accuracy_mean"], 4), "acc_std": round(r["accuracy_std"], 4),
-                     "f1": round(r["f1_macro_mean"], 4)})
+for (s_name, c_name), params in chosen.items():
+    r = cross_validate_chosen(STREAMS[s_name], CLASSIFIERS[c_name], params, images, y, folds)
+    results[(s_name, c_name)] = r
+    rows.append({"luong": s_name, "bo_phan_lop": c_name,
+                 "acc_validation": round(np.mean([p["val_accuracy"] for p in params]), 4),
+                 "acc": round(r["accuracy_mean"], 4), "acc_std": round(r["accuracy_std"], 4),
+                 "f1": round(r["f1_macro_mean"], 4)})
 table = save_table(pd.DataFrame(rows), "bang_ket_qua")
 table
 """),
     md("## 3. Confusion matrix của tổ hợp tốt nhất"),
     code("""
-best = max(results, key=lambda k: results[k]["accuracy_mean"])
+best = max(chosen, key=lambda t: np.mean([p["val_accuracy"] for p in chosen[t]]))      # tốt nhất theo validation
 print("Tốt nhất:", best)
 viz.plot_confusion(results[best]["confusion_matrix"], title=f"{best[0]} + {best[1]}")
 save_fig("confusion_tot_nhat"); plt.show()
@@ -235,15 +226,15 @@ save_fig("confusion_tot_nhat"); plt.show()
     md("## 5. Nhận xét\n\n_(Luồng nào tốt nhất, SVM vs k-NN, chi phí tính toán.)_"),
 ])
 
-# ---------------------------------------------------------------- 05 Phân cụm
-write("05_phan_cum.ipynb", [
-    header("05", "Phân cụm: K-Means và DBSCAN",
+# ---------------------------------------------------------------- 06 Phân cụm
+write("06_phan_cum.ipynb", [
+    header("06", "Phân cụm: K-Means và DBSCAN",
            "- Cài `DBSCAN.fit` trong `src/clustering.py` (theo docstring)\n"
            "- Chọn eps bằng đồ thị k-distance, khảo sát eps × min_samples (chọn bằng silhouette, KHÔNG dùng nhãn)\n"
            "- So sánh K-Means vs DBSCAN trên PCA và LBP; khảo sát ảnh hưởng số chiều PCA\n"
            "- Phân tích điểm nhiễu: ảnh nào bị coi là nhiễu và vì sao",
            "- [ ] `python scripts/verify_sklearn.py` in [PASS] cho 2 dòng DBSCAN (điểm lõi trùng khớp sklearn)"),
-    setup("05", "from src.pca import PCA\nfrom src.lbp import lbp_features\n"
+    setup("06", "from src.pca import PCA\nfrom src.lbp import lbp_features\n"
                 "from src.clustering import KMeans, DBSCAN, k_distance"),
     LOAD,
     md("""
@@ -346,14 +337,14 @@ viz.show_cluster_members(images_raw, labels, y, clusters=[-1, 0, 1, 2]); save_fi
        "(góc nghiêng, kính, biểu cảm); số cụm DBSCAN tìm được so với 40 người thật; ảnh hưởng của eps và min_samples.)_"),
 ])
 
-# ---------------------------------------------------------------- 06 Nâng cao
-write("06_nang_cao_che_khuat.ipynb", [
-    header("06", "Nâng cao: độ bền với che khuất (4.4)",
+# ---------------------------------------------------------------- 07 Nâng cao
+write("07_nang_cao_che_khuat.ipynb", [
+    header("07", "Nâng cao: độ bền với che khuất (4.4)",
            "- Tạo `src/occlusion.py`: hàm che khuất (khối đen ngẫu nhiên, che mắt, che miệng)\n"
-           "- Train trên ảnh sạch, test trên ảnh bị che với tỉ lệ che 0–50%\n"
+           "- Train trên ảnh sạch, test trên ảnh bị che (ngẫu nhiên 10/20/30% diện tích, kính râm, khẩu trang)\n"
            "- So sánh độ suy giảm của LBP, PCA, LDA",
            "- [ ] Dùng seed cố định cho vị trí khối che để kết quả lặp lại được"),
-    setup("06", "from src.evaluation import PCAStream, LBPStream, LDAStream\nfrom src.classifiers import KNN\n"
+    setup("07", "from src.evaluation import PCAStream, LBPStream, LDAStream\nfrom src.classifiers import KNN\n"
                 "# from src.occlusion import occlude_block   # TODO: tạo module này"),
     LOAD,
     md("## 1. Hàm che khuất\n\nGợi ý chữ ký cho `src/occlusion.py`:\n\n"
@@ -384,16 +375,16 @@ rows = []
     md("## 3. Nhận xét\n\n_(Vì sao LBP theo lưới bền hơn với che khuất cục bộ so với PCA/LDA toàn cục.)_"),
 ])
 
-# ---------------------------------------------------------------- 07 Nâng cao: không gian đặc trưng
-write("07_nang_cao_khong_gian.ipynb", [
-    header("07", "Nâng cao: trực quan hoá không gian đặc trưng (4.2)",
+# ---------------------------------------------------------------- 08 Nâng cao: không gian đặc trưng
+write("08_nang_cao_khong_gian.ipynb", [
+    header("08", "Nâng cao: trực quan hoá không gian đặc trưng (4.2)",
            "- Cài `KernelPCA` trong `src/kernel_pca.py` theo docstring (khoảng 40 dòng)\n"
            "- Chiếu 3 loại đặc trưng (pixel → PCA, LBP → PCA, LDA) xuống 2 chiều bằng PCA, kernel PCA, t-SNE, UMAP\n"
            "- Vẽ hình lưới (hàng = đặc trưng, cột = phương pháp) và bảng số liệu (1-NN trong 2D, trustworthiness)\n"
            "- Viết nhận xét kèm 3 lưu ý khi đọc t-SNE / UMAP",
            "- [ ] `python scripts/verify_sklearn.py` in [PASS] cho 2 dòng Kernel PCA\n"
            "- [ ] Cố định `SEED`; ghi rõ perplexity / n_neighbors đã dùng"),
-    setup("07", "from src.pca import PCA\nfrom src.lda import Fisherfaces\nfrom src.lbp import lbp_features\n"
+    setup("08", "from src.pca import PCA\nfrom src.lda import Fisherfaces\nfrom src.lbp import lbp_features\n"
                 "from src.classifiers import euclidean_distances\n"
                 "from src.kernel_pca import KernelPCA, median_gamma\n"
                 "from sklearn.manifold import TSNE, trustworthiness   # t-SNE: dùng thư viện (PDF mục 4.2)\n"
@@ -513,6 +504,6 @@ for (name, m), Z in embeddings.items():
 save_table(pd.DataFrame(rows), "khong_gian_2d")
 """),
     md("## 8. Nhận xét\n\n_(Đặc trưng nào tách người tốt nhất trong 2D; phương pháp chiếu nào giữ cấu trúc tốt nhất; "
-       "γ và perplexity ảnh hưởng ra sao; nhắc lại 3 lưu ý ở mục 1; nối với kết quả phân lớp ở notebook 04.)_"),
+       "γ và perplexity ảnh hưởng ra sao; nhắc lại 3 lưu ý ở mục 1; nối với kết quả phân lớp ở notebook 05.)_"),
 ])
 

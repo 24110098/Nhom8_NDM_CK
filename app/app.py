@@ -58,14 +58,15 @@ NOT_DONE = {
 # ================================================================ cache
 @st.cache_resource(show_spinner="Đang nạp mô hình...")
 def get_bank():
-    if sv.DEFAULT_BANK_PATH.exists():
-        bank = sv.load_bank()
-    else:
-        bank = sv.build_bank()       # chưa có file thì huấn luyện tại chỗ rồi lưu
-        sv.save_bank(bank)
+    bank = sv.load_or_build()        # chưa có file, hoặc file của bản app cũ, thì huấn luyện tại chỗ rồi lưu
     if sv.FACENET in sv.STREAMS:
-        sv.gallery_features(bank, sv.FACENET)   # bank.pkl cũ chưa có FaceNet: tính bổ sung một lần
+        sv.gallery_features(bank, sv.FACENET)   # bank.pkl tạo khi chưa cài torch: tính bổ sung một lần
     return bank
+
+
+def tuned_bank(classifier="k-NN"):
+    """Bank của phần nhận dạng: siêu tham số do validation chọn cho bộ phân lớp này (notebook 04)."""
+    return sv.tuned(get_bank(), classifier)
 
 
 @st.cache_resource(show_spinner="Đang học eigen-eye / eigen-nose / eigen-mouth từ gallery (một lần, vài giây)...")
@@ -108,8 +109,8 @@ def cached_em_compare(n_show, dims):
 
 
 @st.cache_data(show_spinner="Đang hiệu chỉnh ngưỡng người lạ...")
-def cached_threshold(stream, k_dim):
-    return pl.calibrate_threshold(get_bank(), stream, k_dim)
+def cached_threshold(classifier, stream, k_dim):
+    return pl.calibrate_threshold(tuned_bank(classifier), stream, k_dim)
 
 
 @st.cache_data(show_spinner="Đang phân cụm...")
@@ -131,23 +132,23 @@ def cached_kmeans_history(n_people, n_clusters, seed):
 
 @st.cache_data(show_spinner="Đang so sánh 4 luồng đặc trưng...")
 def cached_compare(k_nn):
-    return A.compare_streams(get_bank(), {"PCA": 50, "LDA": 39, "LBP": None, "LBP + PCA": 50, sv.FACENET: None}, k_nn)
+    return A.compare_streams(tuned_bank(), k_nn)
 
 
 @st.cache_data(show_spinner="Đang đánh giá trên ảnh giữ lại...")
 def cached_report(stream, k_dim, k_nn):
-    return A.holdout_report(get_bank(), stream, k_dim, k_nn)
+    return A.holdout_report(tuned_bank(), stream, k_dim, k_nn)
 
 
 @st.cache_data(show_spinner="Đang tính khoảng cách mọi cặp ảnh...")
 def cached_gi(stream, k_dim):
-    return A.genuine_impostor(get_bank(), stream, k_dim)
+    return A.genuine_impostor(tuned_bank(), stream, k_dim)
 
 
 @st.cache_data(show_spinner="Đang quét số chiều × k...")
 def cached_surface(stream):
     dims = (3, 5, 10, 15, 20, 30, 39) if stream == "LDA" else (5, 10, 20, 30, 50, 75, 100, 150, 200)
-    return A.accuracy_surface(get_bank(), stream, dims)
+    return A.accuracy_surface(tuned_bank(), stream, dims)
 
 
 @st.cache_data(show_spinner="Đang phân cụm với nhiều K...")
@@ -236,15 +237,24 @@ def enlarge(img, scale=3):
     return np.repeat(np.repeat(np.asarray(img), scale, axis=0), scale, axis=1)
 
 
-def sidebar_settings(bank):
+def dim_slider(area, bank, stream, low, key):
+    """Thanh trượt số chiều, mặc định là giá trị validation đã chọn. None nếu luồng không giảm chiều."""
+    top = sv.max_dim(bank, stream)
+    if top is None:
+        return None
+    return area.slider("Số chiều giữ lại", low, int(top), sv.default_params(bank, stream)["k_dim"], key=f"{key}_{stream}")
+
+
+def sidebar_settings():
     st.sidebar.subheader("Cấu hình mô hình")
     stream = st.sidebar.selectbox("Luồng đặc trưng", sv.STREAMS, format_func=sv.STREAM_NAMES.get, index=1)
-    top = sv.max_dim(bank, stream)
-    k_dim = None
-    if top is not None:
-        k_dim = st.sidebar.slider("Số chiều giữ lại", 3, int(top), min(50, int(top)))
     classifier = st.sidebar.selectbox("Bộ phân lớp", sv.CLASSIFIERS)
-    k_nn = st.sidebar.select_slider("k của k-NN", [1, 3, 5], 1) if classifier == "k-NN" else 1
+    bank = tuned_bank(classifier)
+    k_dim = dim_slider(st.sidebar, bank, stream, 3, f"sb_dim_{classifier}")
+    k_nn = (st.sidebar.select_slider("k của k-NN", [1, 3, 5], sv.default_params(bank, stream)["k"], key=f"sb_k_{stream}")
+            if classifier == "k-NN" else 1)
+    st.sidebar.caption("FaceNet không huấn luyện lại nên dùng tham số cố định." if stream == sv.FACENET else
+                       f"Validation chọn (notebook 04): {sv.default_params(bank, stream)['text']}.")
     return {"stream": stream, "k_dim": k_dim, "classifier": classifier, "k_nn": k_nn}
 
 
@@ -509,7 +519,7 @@ def page_live(bank, cfg):
 
     enrolled = st.session_state.setdefault("enrolled", [])
     stream, k_dim = cfg["stream"], cfg["k_dim"]
-    thr = cached_threshold(stream, k_dim)
+    thr = cached_threshold(cfg["classifier"], stream, k_dim)
 
     # ----------------------------------------------------------- kết quả tóm tắt
     try:
@@ -574,21 +584,21 @@ def page_live(bank, cfg):
 
         letters = "CDEFG"                          # đủ cho 5 luồng (thêm FaceNet)
         for n_s, s in enumerate(streams):
-            top_k = sv.max_dim(bank, s)
-            k_s = None if top_k is None else min(k_dim or 50, int(top_k))
+            p_s = sv.default_params(bank, s)               # luồng khác: số chiều và k do validation chọn
+            k_s, kn_s = (k_dim, cfg["k_nn"]) if s == stream else (p_s["k_dim"], p_s["k"])
             stg, vec = PF.stream_stages(bank, pl.stream_input(pre, s), s, k_s)
             if s == stream:
                 r_s, t_s = res, times[f"Phân lớp ({stream})"]
             else:
                 try:
-                    th_s = cached_threshold(s, k_s)["threshold"]
+                    th_s = cached_threshold(cfg["classifier"], s, k_s)["threshold"]
                     t0 = time.perf_counter()
-                    r_s = pl.classify(bank, pl.stream_input(pre, s), s, cfg["classifier"], k_s, cfg["k_nn"],
+                    r_s = pl.classify(bank, pl.stream_input(pre, s), s, cfg["classifier"], k_s, kn_s,
                                       n_show=5, enrolled=enrolled, threshold=th_s)
                     t_s = (time.perf_counter() - t0) * 1000
                 except NotImplementedError:
                     r_s, t_s = None, None
-            stg += PF.classify_stages(r_s, cfg["classifier"], cfg["k_nn"], t_s)
+            stg += PF.classify_stages(r_s, cfg["classifier"], kn_s, t_s)
             ok = ""
             if r_s is not None and r_s["stranger"]:
                 ok = " ⚠ bị coi là người lạ (vượt ngưỡng khoảng cách)"
@@ -598,8 +608,8 @@ def page_live(bank, cfg):
             st.markdown(FL.section_html(f"{letters[n_s]}. Luồng {sv.STREAM_NAMES[s]}{ok}", stg,
                                         note=f"{dims} chiều · {cfg['classifier']}"), unsafe_allow_html=True)
         st.caption("Vector đặc trưng vẽ thành mã vạch: mỗi cột là một chiều, màu theo giá trị. Ô viền nét đứt là bước "
-                   "bị bỏ qua với nguồn này. Số đỏ là thời gian đo được trên máy này. Ở chế độ 4 luồng, số chiều của "
-                   "luồng khác lấy theo thanh trượt (tối đa của luồng đó).")
+                   "bị bỏ qua với nguồn này. Số đỏ là thời gian đo được trên máy này. Khi xem nhiều luồng, thanh trượt "
+                   "chỉ đổi luồng đang chọn; các luồng khác dùng số chiều và k do validation chọn.")
     conf = A.confidence(res) if res is not None else None
     st.markdown("##### 📊 Thông số phân tích")
     m = st.columns(6)
@@ -613,7 +623,7 @@ def page_live(bank, cfg):
                 delta_color="off")
     total = sum(v for v in times.values() if v == v)
     m[4].metric("Thời gian xử lý", f"{total:.1f} ms", f"≈ {1000 / max(total, 1e-9):.0f} khuôn mặt/giây", delta_color="off")
-    dims_now = {"LBP": 2891, sv.FACENET: 512}.get(stream, k_dim)
+    dims_now = sv.gallery_features(bank, stream, k_dim).shape[1]
     m[5].metric("Số chiều đặc trưng", f"{dims_now}", f"nén {10304 / dims_now:.0f}× so với 10304 pixel"
                 if dims_now and dims_now < 10304 else None, delta_color="off")
 
@@ -659,7 +669,7 @@ def page_live(bank, cfg):
         explain("LBP(x<sub>c</sub>) = Σ<sub>p=0..7</sub> s(g<sub>p</sub> − g<sub>c</sub>)·2<sup>p</sup>, "
                 "s(z) = 1 nếu z ≥ 0. Mẫu <b>uniform</b> (≤ 2 lần chuyển bit trên vòng tròn) có nhãn riêng 0..57, "
                 "còn lại chung nhãn 58. Ảnh chia lưới, mỗi ô lấy histogram 59 bin rồi nối lại.")
-        lb = pl.trace_lbp(x, bank.grid)
+        lb = pl.trace_lbp(x, sv.lbp_grid(bank, stream))
         c1, c2 = st.columns([1, 2])
         with c1:
             r = st.slider("Hàng pixel r", 1, x.shape[0] - 2, 40)
@@ -856,21 +866,23 @@ def page_live(bank, cfg):
                                key="b7_s")
         kd = None if cstream in ("LBP", sv.FACENET) else 50
         xq = pl.stream_input(pre, cstream)
+        # Phân cụm không dùng nhãn nên không chọn tham số bằng validation: dùng cấu hình cố định như notebook 06.
+        fixed = get_bank()
         try:
             if method == "K-Means":
                 K = c3.slider("K", 5, 60, 40, key="b7_k")
-                out = pl.query_cluster(bank, xq, cstream, kd, "K-Means", n_clusters=K)
+                out = pl.query_cluster(fixed, xq, cstream, kd, "K-Means", n_clusters=K)
                 st.markdown(f"Khuôn mặt rơi vào **cụm {out['cluster']}** (tâm cụm gần nhất).")
             elif method == sv.WARD:
                 K = c3.slider("Số cụm (cắt cây)", 5, 60, 40, key="b7_wk")
-                out = pl.query_cluster(bank, xq, cstream, kd, sv.WARD, n_clusters=K)
+                out = pl.query_cluster(fixed, xq, cstream, kd, sv.WARD, n_clusters=K)
                 st.markdown(f"Khuôn mặt được xếp vào **cụm {out['cluster']}**: thêm vào cụm này làm tổng bình "
                             f"phương trong cụm tăng ít nhất (Δ = n/(n+1)·‖q − μ‖² = {out['ward_cost']:.3g}).")
             else:
                 ms = c3.slider("min_samples", 2, 8, 4, key="b7_ms")
                 pct = st.slider("eps = phân vị thứ ... của đường k-distance", 5, 95, 70, step=5, key="b7_eps")
                 eps = float(np.percentile(cached_kdistance(cstream, kd, ms), pct))
-                out = pl.query_cluster(bank, xq, cstream, kd, "DBSCAN", eps=eps, min_samples=ms)
+                out = pl.query_cluster(fixed, xq, cstream, kd, "DBSCAN", eps=eps, min_samples=ms)
                 st.markdown(f"Trong bán kính eps = {out['eps']:.3g} có **{out['n_near']}** ảnh gallery → "
                             f"khuôn mặt là **{out['status']}**" +
                             (f" của **cụm {out['cluster']}**." if out["cluster"] >= 0 else "."))
@@ -1171,13 +1183,15 @@ def page_reduce(bank):
 def page_analysis(bank):
     st.header("⑤ Phân tích mô hình")
     explain("Đánh giá trên 80 ảnh giữ lại (2 ảnh/người, không dùng khi huấn luyện) bằng k-NN và các độ đo "
-            "của src/metrics.py. Đây là MỘT lần chia để app phản hồi nhanh; số liệu chính thức của báo cáo "
+            "của src/metrics.py. Lưới LBP, số chiều và k mặc định là giá trị validation đã chọn (notebook 04). "
+            "Đây là MỘT lần chia để app phản hồi nhanh; số liệu chính thức của báo cáo "
             "lấy từ cross-validation 5 fold trong notebook.")
     t = st.tabs([f"So sánh {len(sv.STREAMS)} luồng", "Phân lớp chi tiết", "Người quen / người lạ", "Số chiều", "Phân cụm theo K"])
 
     with t[0]:
-        k_nn = st.select_slider("k của k-NN", [1, 3, 5], 1, key="cmp_k")
-        rows = cached_compare(k_nn)
+        auto = "validation chọn"
+        k_nn = st.select_slider("k của k-NN", [auto, 1, 3, 5], auto, key="cmp_k")
+        rows = cached_compare(None if k_nn == auto else k_nn)
         best = max(rows, key=lambda r: r["Accuracy"])
         fast = min(rows, key=lambda r: r["ms/ảnh"])
         m = st.columns(3)
@@ -1198,9 +1212,8 @@ def page_analysis(bank):
     with t[1]:
         c1, c2, c3 = st.columns(3)
         stream = c1.selectbox("Luồng", sv.STREAMS, format_func=sv.STREAM_NAMES.get, index=1, key="rp_s")
-        top = sv.max_dim(bank, stream)
-        k_dim = None if top is None else c2.slider("Số chiều", 2, int(top), min(50, int(top)), key="rp_d")
-        k_nn = c3.select_slider("k", [1, 3, 5], 1, key="rp_k")
+        k_dim = dim_slider(c2, bank, stream, 2, "rp_d")
+        k_nn = c3.select_slider("k", [1, 3, 5], sv.default_params(bank, stream)["k"], key=f"rp_k_{stream}")
         rep = cached_report(stream, k_dim, k_nn)
         m = st.columns(6)
         for col, (name, key) in zip(m, (("Accuracy", "accuracy"), ("Precision macro", "precision"),
@@ -1236,8 +1249,7 @@ def page_analysis(bank):
     with t[2]:
         c1, c2 = st.columns(2)
         stream = c1.selectbox("Luồng", sv.STREAMS, format_func=sv.STREAM_NAMES.get, index=1, key="gi_s")
-        top = sv.max_dim(bank, stream)
-        k_dim = None if top is None else c2.slider("Số chiều", 2, int(top), min(50, int(top)), key="gi_d")
+        k_dim = dim_slider(c2, bank, stream, 2, "gi_d")
         gi = cached_gi(stream, k_dim)
         explain("Bài toán <b>xác minh</b>: hai ảnh có cùng một người không? Ghép mỗi ảnh giữ lại với mọi ảnh gallery, "
                 "so khoảng cách giữa cặp cùng người (genuine) và khác người (impostor). <b>FAR</b>: tỉ lệ nhận nhầm người lạ; "
@@ -1269,7 +1281,8 @@ def page_analysis(bank):
         plot(f3.accuracy_surface_3d(surf, stream), key="dim_surf")
         Z = np.asarray(surf["acc"])
         b = np.unravel_index(np.argmax(Z), Z.shape)
-        st.caption(f"Tốt nhất: số chiều = {surf['dims'][b[1]]}, k = {surf['ks'][b[0]]}, accuracy = {Z[b]:.3f}. "
+        st.caption(f"Cao nhất trên ảnh giữ lại: số chiều = {surf['dims'][b[1]]}, k = {surf['ks'][b[0]]}, "
+                   f"accuracy = {Z[b]:.3f} (chỉ để khảo sát; app không dùng giá trị này mà dùng giá trị validation chọn). "
                    "Bề mặt thường phẳng dần khi số chiều tăng (bão hoà) và thấp đi khi k lớn (ít ảnh mỗi người).")
 
     with t[4]:
@@ -1305,11 +1318,13 @@ def main():
     st.sidebar.toggle("✨ Hoạt ảnh mượt", value=True, key="anim",
                       help="Bật: các hình có nút ▶ Phát, chuyển động mượt và nút 🔄 Xoay 360°. "
                            "Tắt nếu máy chậm (hình tĩnh, nhẹ hơn).")
-    cfg = sidebar_settings(bank) if page.startswith("①") else None
+    cfg = sidebar_settings() if page.startswith("①") else None
     st.sidebar.caption(f"Gallery: {len(bank.y_train)} ảnh / {len(np.unique(bank.y_train))} người. "
                        f"Ảnh giữ lại: {len(bank.y_test)}. Mô hình lấy từ src/ (models/bank.pkl).")
     if page.startswith("①"):
-        page_live(bank, cfg)
+        page_live(tuned_bank(cfg["classifier"]), cfg)
+    elif page.startswith("⑤"):
+        page_analysis(tuned_bank())                 # mọi bảng ở trang này dùng k-NN
     else:
         PAGES[page](bank)
 
